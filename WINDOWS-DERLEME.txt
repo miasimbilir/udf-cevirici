@@ -60,7 +60,7 @@ Program macOS'ta geliştirildi; Windows'ta şu ikisine ayrıca bakın:
       DLL araması daraltıldı" satırı olmalı; "sürükle-bırak: çalışıyor" yazmalı.
    b. Programı açın. Belge eklemeden "Ayarlar" kutusunda sağ tık seçeneği
       görünmeli. İşaretleyin; Gezgin'de adı boşluklu ve Türkçe harfli bir
-      .docx'e sağ tıklayın (Windows 11: "Diğer seçenekleri göster"):
+      .docx'e sağ tıklayın (Windows 11: "Daha fazla seçenek göster"):
       "UDF Çevirici ile çevir" çıkmalı, tıklayınca belge kendiliğinden
       çevrilmeli. Aynısını bir .udf ile deneyin.
    c. Kutuyu kaldırın; menü kaybolmalı. Kayıt Defteri'nde

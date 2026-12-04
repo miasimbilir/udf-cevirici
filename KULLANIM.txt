@@ -62,7 +62,7 @@ kutusunu işaretlerseniz, Windows Gezgini'nde bir .docx, .doc, .rtf, .odt ya
 da .udf dosyasına sağ tıkladığınızda menüde "UDF Çevirici ile çevir" çıkar.
 Tıklayınca program açılır ve belgeyi hemen çevirir; çıktı belgenin yanına
 yazılır. Aynı adlı bir UDF varsa yine önce sorar.
-  - Windows 11'de menü "Diğer seçenekleri göster" altındadır.
+  - Windows 11'de menü "Daha fazla seçenek göster" altındadır.
   - Menü yalnız sizin kullanıcı hesabınıza eklenir; yönetici izni istemez,
     dosyaların hangi programla açıldığını değiştirmez.
   - Tek dosya seçiliyken görünür. Birden çok belge için programı açıp
