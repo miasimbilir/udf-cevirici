@@ -525,7 +525,8 @@ class Baslangic(unittest.TestCase):
         from unittest import mock
         with mock.patch.object(sag_tik.tempfile, "gettempdir", side_effect=FileNotFoundError("geçici klasör yok")):
             adaylar = sag_tik.guvenli_adaylar({"SystemRoot": r"D:\Win"}, os.path.join(os.sep, "x", "program.exe"))
-        self.assertEqual(adaylar, [None, r"D:\Win\System32", os.path.join(os.sep, "x")])
+        # Program klasörü tam yola çevrilir: Windows'ta "\x" sürücü harfi alır ("C:\x"); Windows'ta ilk koşuda yakalandı
+        self.assertEqual(adaylar, [None, r"D:\Win\System32", os.path.dirname(os.path.abspath(os.path.join(os.sep, "x", "program.exe")))])
 
     def test_beklenmeyen_hata_programi_durdurmaz(self):
         from unittest import mock
