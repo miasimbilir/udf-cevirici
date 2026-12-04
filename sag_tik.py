@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
-"""sag_tik.py — Windows Gezgini'nde sağ tık menüsü ("UDF Çevirici ile çevir") ve güvenli başlangıç.
+"""sag_tik.py — Windows Gezgini'nde ve Mac Finder'da sağ tık menüsü ("UDF Çevirici ile çevir"), güvenli başlangıç.
+
+Mac'teki Finder Hızlı Eylemi dosyanın sonundaki "Mac" bölümündedir; aşağıdaki açıklama Windows içindir.
 
 Menü KULLANICI BAŞINA kaydedilir (HKCU\\Software\\Classes\\SystemFileAssociations\\<uzantı>\\shell\\UDFCevirici);
 yönetici izni istemez, dosya türünün varsayılan programına dokunmaz. Kayıt yalnız kullanıcı Ayarlar'daki kutuyu
@@ -430,10 +432,249 @@ def menu_onar(calistir=None, reg=None, var_mi=None):
         return False
 
 
+# ---------------------------------------------------------------- Mac: Finder Hızlı Eylemi
+# Finder'da belgeye sağ tıklayınca menünün altında (çok hizmet kuruluysa "Hizmetler" altında) "UDF Çevirici ile
+# çevir" görünür. Kullanıcının ~/Library/Services klasörüne küçük bir Automator iş
+# akışı yazılır; yönetici izni istemez, dosya türünün varsayılan programına dokunmaz. İş akışı tek bir kabuk
+# satırı çalıştırır: programı seçilen belgelerle YENİ bir örnek olarak açar (open -n; açık bir pencerenin işi
+# bölünmez). Önce kaydı yazan kopyanın tam yolu denenir; o kopya taşınmış ya da silinmişse macOS programı paket
+# kimliğinden bulur. Windows'tan farkı: birden çok belge seçilebilir, hepsi tek pencerede çevrilir.
+PAKET_KIMLIGI = "tr.arabuluculuk.udfcevirici"
+# Programın Mac'te çevirebildiği türler (Finder bu listeye uymayan dosyada öğeyi göstermez). .udf türünü UYAP
+# Editör tanımlar; Editör kurulu değilse programın kendi Info.plist'i tanımlar (plist_yaz.py).
+MAC_TURLER = ("tr.gov.uyap.udf", "org.openxmlformats.wordprocessingml.document", "com.microsoft.word.doc",
+              "public.rtf", "org.oasis-open.opendocument.text", "com.apple.iwork.pages.sffpages",
+              "com.apple.iwork.pages.pages")
+PBS = "/System/Library/CoreServices/pbs"
+
+
+def is_akisi_yolu(ev=None):
+    return os.path.join(ev or os.path.expanduser("~"), "Library", "Services", MENU_YAZISI + ".workflow")
+
+
+def _kabuk_tirnak(yol):
+    yol = str(yol)
+    if "\n" in yol or "\r" in yol or "\0" in yol:
+        raise SagTikHatasi("programın yolunda satır sonu var; sağ tık menüsü eklenmedi.")
+    return "'" + yol.replace("'", "'\\''") + "'"
+
+
+def mac_komutu(uygulama=None):
+    """İş akışının çalıştıracağı kabuk satırı. uygulama: .app paketinin tam yolu ya da None (yalnız paket
+    kimliği). "$@" Finder'da seçilen belgelerin tam yollarıdır; her biri tek parça kalır."""
+    kimlikle = f'open -n -b {PAKET_KIMLIGI} --args {BAYRAK} "$@"'
+    if not uygulama:
+        return kimlikle
+    return f'open -n -a {_kabuk_tirnak(uygulama)} --args {BAYRAK} "$@" 2>/dev/null || {kimlikle}'
+
+
+def mac_kendi_uygulamasi():
+    """Bu kopyanın .app paketi. Paketlenmemişse (kaynaktan çalışıyorsa) ya da macOS paketi indirildiği yerde
+    salt okunur geçici bir kopyadan çalıştırıyorsa (App Translocation) None: o yol sonra geçersizdir."""
+    if not getattr(sys, "frozen", False):
+        return None
+    app = os.path.abspath(os.path.join(os.path.dirname(sys.executable), "..", ".."))
+    if not app.endswith(".app") or "/AppTranslocation/" in app:
+        return None
+    return app
+
+
+def mac_is_akisi(uygulama=None):
+    """Yazılacak iş akışı: {paket içindeki göreli yol: plist sözlüğü}. Hiçbir şey yazmaz."""
+    eylem = {
+        "AMAccepts": {"Container": "List", "Optional": True, "Types": ["com.apple.cocoa.string"]},
+        "AMActionVersion": "2.0.3",
+        "AMApplication": ["Automator"],
+        "AMParameterProperties": {k: {} for k in ("COMMAND_STRING", "CheckedForUserDefaultShell",
+                                                  "inputMethod", "shell", "source")},
+        "AMProvides": {"Container": "List", "Types": ["com.apple.cocoa.string"]},
+        "ActionBundlePath": "/System/Library/Automator/Run Shell Script.action",
+        "ActionName": "Run Shell Script",
+        "ActionParameters": {
+            "COMMAND_STRING": mac_komutu(uygulama),
+            "CheckedForUserDefaultShell": True,
+            "inputMethod": 1,                               # seçilen dosyalar argüman olarak ("$@")
+            "shell": "/bin/sh",
+            "source": "",
+        },
+        "BundleIdentifier": "com.apple.RunShellScript",
+        "CFBundleVersion": "2.0.3",
+        "CanShowSelectedItemsWhenRun": False,
+        "CanShowWhenRun": True,
+        "Category": ["AMCategoryUtilities"],
+        "Class Name": "RunShellScriptAction",
+        "InputUUID": "6E1B2F0A-55C1-4C2B-9C1E-0D7A4F3B2A11",
+        "OutputUUID": "9A3C5D2E-1B4F-4E6A-8C7D-2F1E0B9A8C22",
+        "UUID": "3F2E1D0C-9B8A-4765-8432-1F0E9D8C7B33",
+        "UnlocalizedApplications": ["Automator"],
+        "arguments": {
+            "0": {"default value": 0, "name": "inputMethod", "required": "0", "type": "0", "uuid": "0"},
+            "1": {"default value": False, "name": "CheckedForUserDefaultShell", "required": "0", "type": "0",
+                  "uuid": "1"},
+            "2": {"default value": "", "name": "source", "required": "0", "type": "0", "uuid": "2"},
+            "3": {"default value": "", "name": "COMMAND_STRING", "required": "0", "type": "0", "uuid": "3"},
+            "4": {"default value": "/bin/sh", "name": "shell", "required": "0", "type": "0", "uuid": "4"},
+        },
+        "conversionLabel": 0,
+        "isViewVisible": 1,
+        "location": "309.000000:305.000000",
+        "nibPath": "/System/Library/Automator/Run Shell Script.action/Contents/Resources/Base.lproj/main.nib",
+    }
+    belge = {
+        "AMApplicationBuild": "534", "AMApplicationVersion": "2.10", "AMDocumentVersion": "2",
+        "actions": [{"action": eylem, "isViewVisible": 1}],
+        "connectors": {},
+        "workflowMetaData": {
+            "applicationBundleIDsByPath": {}, "applicationPaths": [],
+            "inputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+            "outputTypeIdentifier": "com.apple.Automator.nothing",
+            "presentationMode": 15, "processesInput": False,
+            "serviceInputTypeIdentifier": "com.apple.Automator.fileSystemObject",
+            "serviceOutputTypeIdentifier": "com.apple.Automator.nothing",
+            "serviceProcessesInput": False, "systemImageName": "NSActionTemplate",
+            "useAutomaticInputType": False,
+            "workflowTypeIdentifier": "com.apple.Automator.servicesMenu",
+        },
+    }
+    bilgi = {
+        "NSServices": [{
+            "NSMenuItem": {"default": MENU_YAZISI},
+            "NSMessage": "runWorkflowAsService",
+            "NSSendFileTypes": list(MAC_TURLER),
+            # NSIconName YAZILMAZ: simgeli hizmeti Finder "Hızlı Eylem" sayar ve kullanıcı Sistem Ayarları'nda
+            # açmadıkça göstermez (5.12.2026'da denendi). Simgesiz hizmet menünün altında doğrudan görünür.
+        }],
+        ANAHTAR: {"uygulama": uygulama or ""},             # bizim yazdığımızı ve hangi kopyanın yazdığını gösterir
+    }
+    return {os.path.join("Contents", "Info.plist"): bilgi, os.path.join("Contents", "document.wflow"): belge}
+
+
+def _plist_oku(yol):
+    import plistlib
+    try:
+        with open(yol, "rb") as f:
+            return plistlib.load(f)
+    except Exception:                                       # yok, bozuk ya da okunamıyor
+        return None
+
+
+def _hizmetleri_yenile():
+    """Finder değişikliği hemen görsün. Başarısızlığı önemsizdir (en geç oturum yenilenince görünür).
+
+    Klasör değiştiği anda verilen "pbs -update" çoğu zaman değişikliği görmüyor (5.12.2026, macOS 27: eklenen
+    iş akışı kaydolmadı, silinen kayıtlı kaldı); bir saniyeden sonra verilen görüyor. Bu yüzden yenileme bir de
+    iki saniye sonra, programdan bağımsız bir süreçte tekrarlanır: --sag-tik-ekle hemen çıksa da yenileme olur."""
+    import subprocess
+    try:
+        subprocess.run([PBS, "-update"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
+        subprocess.Popen(["/bin/sh", "-c", f"sleep 2; {PBS} -update"], stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    except Exception:
+        pass
+
+
+def _mac_bilgi(ev=None):
+    """Kurulu iş akışının Info.plist'i; bizim değilse ya da yoksa None."""
+    bilgi = _plist_oku(os.path.join(is_akisi_yolu(ev), "Contents", "Info.plist"))
+    return bilgi if isinstance(bilgi, dict) and isinstance(bilgi.get(ANAHTAR), dict) else None
+
+
+def mac_menu_durumu(uygulama=None, ev=None):
+    """'yok' | 'bu' (bu kopyanın yazacağıyla aynı) | 'eksik' (bizim ama farklı: başka kopya ya da eski sürüm)
+    | 'baska' (aynı adla başka birinin iş akışı)."""
+    yol = is_akisi_yolu(ev)
+    if not os.path.lexists(yol):
+        return "yok"
+    if _mac_bilgi(ev) is None:
+        return "baska"
+    for goreli, icerik in mac_is_akisi(uygulama).items():
+        if _plist_oku(os.path.join(yol, goreli)) != icerik:
+            return "eksik"
+    return "bu"
+
+
+def mac_menu_yaz(uygulama=None, ev=None, yenile=None):
+    """İş akışını yazar (varsa yeniler). Aynı adla başka birinin iş akışı varsa dokunmaz, hata verir."""
+    import plistlib
+    import shutil
+    yol = is_akisi_yolu(ev)
+    if os.path.lexists(yol) and _mac_bilgi(ev) is None:
+        raise SagTikHatasi(f"Hizmetler klasöründe aynı adlı başka bir iş akışı var ({yol}); dokunulmadı.")
+    gecici = yol + ".gecici"
+    shutil.rmtree(gecici, ignore_errors=True)
+    for goreli, icerik in mac_is_akisi(uygulama).items():
+        hedef = os.path.join(gecici, goreli)
+        os.makedirs(os.path.dirname(hedef), exist_ok=True)
+        with open(hedef, "wb") as f:
+            plistlib.dump(icerik, f)
+    if os.path.lexists(yol):
+        shutil.rmtree(yol)
+    os.rename(gecici, yol)
+    (yenile or _hizmetleri_yenile)()
+
+
+def mac_menu_sil(ev=None, yenile=None):
+    """İş akışını kaldırır; yalnız bizim yazdığımızı. Yoksa hata değildir."""
+    import shutil
+    yol = is_akisi_yolu(ev)
+    if not os.path.lexists(yol) or _mac_bilgi(ev) is None:
+        return
+    shutil.rmtree(yol)
+    (yenile or _hizmetleri_yenile)()
+
+
+def mac_menu_onar(uygulama=None, ev=None, var_mi=None, yenile=None):
+    """Menü açıkken program taşınmışsa ya da eski bir sürüm yazmışsa iş akışını bu kopyaya göre yeniler;
+    yazdıysa True. Kaydı yazan başka kopya hâlâ yerindeyse (iki kopya) dokunulmaz. Menü kapalıyken HİÇBİR ŞEY
+    yazılmaz."""
+    var_mi = var_mi or os.path.exists
+    try:
+        if mac_menu_durumu(uygulama, ev) != "eksik":
+            return False
+        kayitli = (_mac_bilgi(ev) or {}).get(ANAHTAR, {}).get("uygulama") or ""
+        if kayitli and kayitli != (uygulama or "") and var_mi(kayitli):
+            return False
+        mac_menu_yaz(uygulama, ev, yenile)
+        return True
+    except (OSError, SagTikHatasi):
+        return False
+
+
 # ---------------------------------------------------------------- arayüz ve komut satırı için ince sarmalar
+def _mac():
+    return sys.platform == "darwin"
+
+
 def destekleniyor():
-    """Sağ tık menüsü yalnız Windows'ta vardır (Ayarlar'daki kutu da yalnız orada gösterilir)."""
-    return os.name == "nt"
+    """Sağ tık menüsü Windows'ta Gezgin'de, Mac'te Finder'da vardır (Ayarlar'daki kutu yalnız bunlarda görünür)."""
+    return os.name == "nt" or _mac()
+
+
+def acik_mi():
+    """Ayarlar'daki kutunun ilk durumu, işletim sistemine göre."""
+    if _mac():
+        return mac_menu_durumu(mac_kendi_uygulamasi()) != "yok"
+    return menu_acik()
+
+
+def ayarla(acik):
+    """Kutunun yaptığı iş, işletim sistemine göre. Her hata SagTikHatasi olarak çıkar."""
+    if not _mac():
+        return menu_ayarla(acik)
+    try:
+        if acik:
+            mac_menu_yaz(mac_kendi_uygulamasi())
+        else:
+            mac_menu_sil()
+    except OSError as e:
+        raise SagTikHatasi(f"Hizmetler klasörüne yazılamadı: {e}")
+
+
+def onar():
+    """Program açılırken: menü açıksa bu kopyaya göre düzeltilir. Hiçbir hata dışarı çıkmaz."""
+    if _mac():
+        return mac_menu_onar(mac_kendi_uygulamasi())
+    return menu_onar()
 
 
 def menu_acik(reg=None):
@@ -460,7 +701,10 @@ def kur_kaldir(kip, calistir=None, reg=None, yaz=None):
     """--sag-tik-ekle / --sag-tik-kaldir: pencere açmadan, sormadan yapar (kurulum ve kaldırma betikleri
     için). Çıkış kodu döner: 0 tamam, 1 yapılamadı (sebep standart hataya yazılır)."""
     try:
-        menu_ayarla(kip == "ekle", calistir, reg)
+        if calistir is None and reg is None:
+            ayarla(kip == "ekle")
+        else:
+            menu_ayarla(kip == "ekle", calistir, reg)
         return 0
     except SagTikHatasi as e:
         try:

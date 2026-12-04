@@ -525,13 +525,13 @@ class Uygulama(TEMEL_PENCERE):
         self.hedef_yazi = ttk.Label(s2, text="Belgenin yanına", foreground=self.renk["soluk"])
         self.hedef_yazi.pack(side="left")
         ttk.Button(s2, text="Değiştir…", width=10, command=self.hedef_sec).pack(side="right")
-        # Yalnız Windows: Gezgin'deki sağ tık menüsü. Kutu işaretlenince bu kullanıcı için kaydedilir (yönetici
-        # izni istemez), kaldırılınca silinir. Belge eklenmeden de görünür (listeyi_ciz).
+        # Windows'ta Gezgin'deki, Mac'te Finder'daki sağ tık menüsü. Kutu işaretlenince bu kullanıcı için
+        # kaydedilir (yönetici izni istemez), kaldırılınca silinir. Belge eklenmeden de görünür (listeyi_ciz).
         self.ayar_sagtik = self.sag_tik_var = None
         if sag_tik.destekleniyor():
             s3 = self.ayar_sagtik = ttk.Frame(self.ayar)
             s3.pack(fill="x", pady=(6, 0))
-            self.sag_tik_var = tk.BooleanVar(value=sag_tik.menu_acik())
+            self.sag_tik_var = tk.BooleanVar(value=sag_tik.acik_mi())
             ttk.Checkbutton(s3, variable=self.sag_tik_var, command=self.sag_tik_degisti,
                             text=f"Dosyaya sağ tıklayınca \"{sag_tik.MENU_YAZISI}\" görünsün").pack(side="left")
 
@@ -654,17 +654,17 @@ class Uygulama(TEMEL_PENCERE):
             self.hedef_klasor = None
             self.hedef_yazi.configure(text="Belgenin yanına")
 
-    # ------------------------------------------------------- sağ tık (Windows)
+    # ------------------------------------------------------- sağ tık (Windows ve Mac)
     def sag_tik_degisti(self):
         """Ayarlar'daki kutu: işaretlenince menü bu kopyaya yazılır, kaldırılınca silinir."""
         try:
-            sag_tik.menu_ayarla(self.sag_tik_var.get())
+            sag_tik.ayarla(self.sag_tik_var.get())
         except sag_tik.SagTikHatasi as e:
-            self.sag_tik_var.set(sag_tik.menu_acik())       # kutu gerçek durumu göstersin
+            self.sag_tik_var.set(sag_tik.acik_mi())       # kutu gerçek durumu göstersin
             messagebox.showwarning(UYGULAMA_ADI, f"Sağ tık menüsü değiştirilemedi:\n\n{e}")
 
     def sag_tik_ac(self, yollar):
-        """Gezgin'de sağ tıklanan belge: listeye eklenir ve çeviri kendiliğinden başlar. Aynı adlı bir UDF
+        """Gezgin'de ya da Finder'da sağ tıklanan belge(ler): listeye eklenir ve çeviri kendiliğinden başlar. Aynı adlı bir UDF
         varsa cevir_baslat yine sorar; ayarlar varsayılandır (belgenin yanına yazılır)."""
         self.ekle(yollar)
         eksik = [y for y in yollar if not os.path.exists(y)]
@@ -1064,6 +1064,24 @@ def sinama(yollar=None, rapor_yolu=None):
                 menu = f"okunamadı ({type(e).__name__})"
             yaz(f"Güvenli başlangıç: çalışma klasörü {g['klasor']}; DLL araması "
                 f"{'daraltıldı' if g['dll'] else 'DARALTILAMADI'}; sağ tık menüsü: {menu}")
+        # Finder Hızlı Eylemi (yalnız Mac'te yazılır; iş akışı üretimi her yerde sınanır, diske YAZILMAZ)
+        import plistlib
+        import shlex
+        ornek_app = "/Users/ayşe/İndirilenler/Ali'nin kopyası/UDF Cevirici.app"
+        akis = sag_tik.mac_is_akisi(ornek_app)
+        for icerik in akis.values():
+            plistlib.dumps(icerik)
+        mkomut = akis[os.path.join("Contents", "document.wflow")]["actions"][0]["action"]["ActionParameters"]
+        assert shlex.split(mkomut["COMMAND_STRING"])[:7] == ["open", "-n", "-a", ornek_app, "--args",
+                                                             sag_tik.BAYRAK, "$@"], "Mac sağ tık komutu bozuk"
+        if sys.platform == "darwin":
+            try:
+                menu = {"yok": "kapalı", "bu": "açık", "eksik": "açık (başka kopya ya da eski sürüm yazmış)",
+                        "baska": "aynı adla başka bir iş akışı var"}[
+                    sag_tik.mac_menu_durumu(sag_tik.mac_kendi_uygulamasi())]
+            except Exception as e:
+                menu = f"okunamadı ({type(e).__name__})"
+            yaz(f"Finder sağ tık menüsü: {menu}")
         yaz(f"SINAMA TAMAM — iki yön, çekirdek ve arayüz çalışıyor (Tcl/Tk {tk.TkVersion}, "
             f"sürükle-bırak: {dnd}, {pil}, {ofis}, UYAP Editör: {editor}).")
     except AssertionError as e:
@@ -1093,7 +1111,7 @@ def main():
     _eski_gecicileri_sil()
     if sag_tik.destekleniyor():
         try:
-            sag_tik.menu_onar()                             # menü açıkken program taşındıysa kayıt yeni yere döner
+            sag_tik.onar()                                  # menü açıkken program taşındıysa kayıt yeni yere döner
         except Exception:                                   # menü onarılamadı diye program açılmamazlık etmesin
             pass
     uyg = Uygulama()

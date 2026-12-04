@@ -37,6 +37,15 @@ p["CFBundleDocumentTypes"] = [{
     "LSHandlerRank": "Alternate",                   # UYAP Editör'ün varsayılan açıcı olmasına dokunmaz
     "CFBundleTypeExtensions": ["udf"],
 }]
+# .udf türü: UYAP Editör kurulu değilse sistem .udf'ye geçici bir tür adı verir ve Finder'daki "UDF Çevirici ile
+# çevir" öğesi (sag_tik.py, NSSendFileTypes) .udf dosyasında görünmezdi. Editör'ün kullandığı adla İÇE AKTARILAN
+# tür olarak bildirilir: Editör kuruluysa onunki geçerli olur, dosyaların sahibi olarak programı göstermez.
+p["UTImportedTypeDeclarations"] = [{
+    "UTTypeIdentifier": "tr.gov.uyap.udf",
+    "UTTypeDescription": "UYAP belgesi",
+    "UTTypeConformsTo": ["public.data"],
+    "UTTypeTagSpecification": {"public.filename-extension": ["udf"]},
+}]
 # .doc/.rtf/.odt/.pages belgesini Word'e ya da Pages'e Word biçimine çevirtmek için (AppleScript)
 p["NSAppleEventsUsageDescription"] = ("Eski Word, RTF ve Pages belgelerini UDF'ye çevirebilmek için belgeyi "
                                       "Microsoft Word'de ya da Pages'te açıp Word biçiminde kaydettirir.")

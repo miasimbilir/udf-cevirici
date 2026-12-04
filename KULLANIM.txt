@@ -56,23 +56,34 @@ AYARLAR (ilk ikisi yalnız Word → UDF için)
   Kayıt yeri     : Belgenin yanı ya da seçtiğiniz klasör (iki yön için).
 
 
-SAĞ TIK MENÜSÜ (yalnız Windows)
+SAĞ TIK MENÜSÜ (Windows ve Mac)
 Ayarlar'daki "Dosyaya sağ tıklayınca "UDF Çevirici ile çevir" görünsün"
-kutusunu işaretlerseniz, Windows Gezgini'nde bir .docx, .doc, .rtf, .odt ya
-da .udf dosyasına sağ tıkladığınızda menüde "UDF Çevirici ile çevir" çıkar.
-Tıklayınca program açılır ve belgeyi hemen çevirir; çıktı belgenin yanına
-yazılır. Aynı adlı bir UDF varsa yine önce sorar.
-  - Windows 11'de menü "Daha fazla seçenek göster" altındadır.
+kutusunu işaretlerseniz, bir .docx, .doc, .rtf, .odt ya da .udf dosyasına
+(Mac'te .pages dosyasına da) sağ tıkladığınızda menüde "UDF Çevirici ile
+çevir" çıkar. Tıklayınca program açılır ve belgeyi hemen çevirir; çıktı
+belgenin yanına yazılır. Aynı adlı bir UDF varsa yine önce sorar.
   - Menü yalnız sizin kullanıcı hesabınıza eklenir; yönetici izni istemez,
     dosyaların hangi programla açıldığını değiştirmez.
-  - Tek dosya seçiliyken görünür. Birden çok belge için programı açıp
-    belgeleri pencereye bırakın.
   - Kutuyu kaldırınca menü silinir. Programı bilgisayardan silecekseniz
     önce kutuyu kaldırın. Programı başka bir klasöre taşırsanız bir kez
     açmanız yeter; menü yeni yerine göre düzelir.
+  Windows:
+  - Windows 11'de menü "Daha fazla seçenek göster" altındadır.
+  - Tek dosya seçiliyken görünür. Birden çok belge için programı açıp
+    belgeleri pencereye bırakın.
   - Pencere açmadan eklemek / kaldırmak için:
       "UDF Cevirici.exe" --sag-tik-ekle
       "UDF Cevirici.exe" --sag-tik-kaldir
+  Mac:
+  - Öğe Finder menüsünün en altında çıkar. Bilgisayarınızda başka
+    hizmetler de kuruluysa "Hizmetler" alt menüsünde olabilir.
+  - Birden çok belge seçebilirsiniz (Word ve UDF karışık da olur); hepsi
+    tek pencerede çevrilir.
+  - Program ilk kez bir klasördeki belgeye eriştiğinde macOS izin
+    sorabilir; "İzin Ver" deyin.
+  - Pencere açmadan eklemek / kaldırmak için:
+      "UDF Cevirici.app/Contents/MacOS/UDF Cevirici" --sag-tik-ekle
+      "UDF Cevirici.app/Contents/MacOS/UDF Cevirici" --sag-tik-kaldir
 
 
 EDİTÖR ÖNİZLEMESİ

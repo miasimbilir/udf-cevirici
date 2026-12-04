@@ -6,7 +6,8 @@ Kayıt defterine YAZILMAZ: yazma/silme sahte bir kayıt defteriyle (SahteReg) s�
   2. komut satırı: Gezgin'in %1 yerine koyduğu boşluklu / Türkçe karakterli yol programa tek parça ulaşıyor mu;
   3. program argümanları: kipler, göreli yolun tam yola çevrilmesi, seçenek gibi görünen dosya adları;
   4. çalışma klasörü seçimi (belgenin klasörü asla seçilmez);
-  5. yazma, silme (başkasının menüsüne dokunmadan), durum ve onarma.
+  5. yazma, silme (başkasının menüsüne dokunmadan), durum ve onarma;
+  6. Mac: Finder Hızlı Eylemi (geçici bir ev klasörüne yazılır; gerçek ~/Library/Services'e dokunulmaz).
 
 Kullanım:
     python3 sag_tik_testi.py
@@ -414,7 +415,7 @@ class KayitDefteri(unittest.TestCase):
             sag_tik.menu_sil()
         self.assertFalse(sag_tik.menu_acik())             # kutu için: hata vermez, "kapalı" der
         self.assertFalse(sag_tik.menu_onar([EXE]))
-        self.assertFalse(sag_tik.destekleniyor())
+        self.assertEqual(sag_tik.destekleniyor(), sys.platform == "darwin")    # Mac'te Finder Hızlı Eylemi
 
 
 class YazilamayanReg(SahteReg):
@@ -630,7 +631,7 @@ class UygulamaBaglantisi(unittest.TestCase):
                 mock.patch.object(self.u, "_eski_gecicileri_sil", lambda: None), \
                 mock.patch.object(self.u, "sinama", lambda yollar, rapor: ("sinama", yollar, rapor)), \
                 mock.patch.object(sag_tik, "destekleniyor", return_value=windows), \
-                mock.patch.object(sag_tik, "menu_onar", onar or (lambda: olanlar.append(("onar",)))), \
+                mock.patch.object(sag_tik, "onar", onar or (lambda: olanlar.append(("onar",)))), \
                 mock.patch.object(sag_tik, "kur_kaldir", lambda kip: ("kur_kaldir", kip)):
             return self.u.main(), olanlar
 
@@ -706,19 +707,150 @@ class UygulamaBaglantisi(unittest.TestCase):
         s = _SahteSelf()
         s.sag_tik_var = Kutu()
         istenen, uyari = [], []
-        with mock.patch.object(sag_tik, "menu_ayarla", lambda acik: istenen.append(acik)), \
+        with mock.patch.object(sag_tik, "ayarla", lambda acik: istenen.append(acik)), \
                 mock.patch.object(self.u.messagebox, "showwarning", lambda *a, **k: uyari.append(a), create=True):
             self.u.Uygulama.sag_tik_degisti(s)
             self.assertEqual((istenen, uyari, s.sag_tik_var.deger), ([True], [], True))
 
             def reddet(acik):
                 raise sag_tik.SagTikHatasi("kayıt defterine yazılamadı: erişim engellendi")
-            with mock.patch.object(sag_tik, "menu_ayarla", reddet), \
-                    mock.patch.object(sag_tik, "menu_acik", lambda: False):
+            with mock.patch.object(sag_tik, "ayarla", reddet), \
+                    mock.patch.object(sag_tik, "acik_mi", lambda: False):
                 self.u.Uygulama.sag_tik_degisti(s)
         self.assertFalse(s.sag_tik_var.deger)
         self.assertEqual(len(uyari), 1)
         self.assertIn("erişim engellendi", uyari[0][1])
+
+
+APP = "/Users/ayşe/İndirilenler/Ali'nin kopyası/UDF Cevirici.app"
+
+
+class MacHizliEylem(unittest.TestCase):
+    """Finder Hızlı Eylemi: geçici bir ev klasörüne yazılır, Finder'ı yenileme komutu çağrılmaz."""
+
+    def setUp(self):
+        self._d = tempfile.TemporaryDirectory()
+        self.ev = self._d.name
+        self.yenilenen = []
+        self.yenile = lambda: self.yenilenen.append(1)
+
+    def tearDown(self):
+        self._d.cleanup()
+
+    def oku(self, goreli):
+        import plistlib
+        with open(os.path.join(sag_tik.is_akisi_yolu(self.ev), goreli), "rb") as f:
+            return plistlib.load(f)
+
+    def komut(self):
+        return self.oku(os.path.join("Contents", "document.wflow"))["actions"][0]["action"][
+            "ActionParameters"]["COMMAND_STRING"]
+
+    def kabukta(self, komut, belgeler):
+        """Komutu gerçek /bin/sh ile, open yerine argümanlarını yazan sahte bir komutla çalıştırır."""
+        import subprocess
+        with tempfile.TemporaryDirectory() as d:
+            sahte = os.path.join(d, "open")
+            with open(sahte, "w") as f:
+                f.write('#!/bin/sh\nfor a in "$@"; do printf "%s\\0" "$a"; done\n')
+            os.chmod(sahte, 0o755)
+            cikti = subprocess.run(["/bin/sh", "-c", komut, "sh"] + belgeler, capture_output=True,
+                                   env={"PATH": d + ":/usr/bin:/bin"}).stdout
+        return cikti.decode("utf-8").split("\0")[:-1]
+
+    def test_yer_ad_ve_turler(self):
+        self.assertTrue(sag_tik.is_akisi_yolu(self.ev).endswith(
+            os.path.join("Library", "Services", "UDF Çevirici ile çevir.workflow")))
+        sag_tik.mac_menu_yaz(APP, self.ev, self.yenile)
+        hizmet = self.oku(os.path.join("Contents", "Info.plist"))["NSServices"][0]
+        self.assertEqual(hizmet["NSMenuItem"]["default"], sag_tik.MENU_YAZISI)
+        self.assertEqual(hizmet["NSMessage"], "runWorkflowAsService")
+        self.assertIn("tr.gov.uyap.udf", hizmet["NSSendFileTypes"])
+        self.assertIn("org.openxmlformats.wordprocessingml.document", hizmet["NSSendFileTypes"])
+        self.assertNotIn("com.adobe.pdf", hizmet["NSSendFileTypes"])
+        self.assertNotIn("public.item", hizmet["NSSendFileTypes"])
+        self.assertNotIn("NSIconName", hizmet)            # simgeli olsa Finder "Hızlı Eylem" sayıp gizler
+        self.assertEqual(self.yenilenen, [1])
+        akis = self.oku(os.path.join("Contents", "document.wflow"))
+        self.assertEqual(akis["actions"][0]["action"]["ActionParameters"]["inputMethod"], 1)
+        self.assertEqual(akis["workflowMetaData"]["workflowTypeIdentifier"], "com.apple.Automator.servicesMenu")
+
+    @unittest.skipIf(os.name == "nt", "kabuk satırı /bin/sh ile sınanır")
+    def test_belgeler_tek_parca_ve_isaretten_sonra(self):
+        sag_tik.mac_menu_yaz(APP, self.ev, self.yenile)
+        belgeler = ["/Users/ayşe/Masaüstü/cevap dilekçesi (son).docx", "/tmp/a'b \"c\" $HOME `x`.udf",
+                    "/tmp/--sinama.docx"]
+        self.assertEqual(self.kabukta(self.komut(), belgeler),
+                         ["-n", "-a", APP, "--args", sag_tik.BAYRAK] + belgeler)
+        u = __import__("sag_tik").arguman_coz(["--sag-tik"] + belgeler)
+        self.assertEqual((u["kip"], u["yollar"]), ("sag-tik", belgeler))
+
+    def test_kopya_bulunamazsa_paket_kimligi(self):
+        komut = sag_tik.mac_komutu(APP)
+        self.assertIn("|| open -n -b " + sag_tik.PAKET_KIMLIGI, komut)
+        self.assertEqual(sag_tik.mac_komutu(None),
+                         f'open -n -b {sag_tik.PAKET_KIMLIGI} --args {sag_tik.BAYRAK} "$@"')
+        with self.assertRaises(sag_tik.SagTikHatasi):
+            sag_tik.mac_komutu("/tmp/satır\nsonu.app")
+
+    def test_durum_yaz_sil(self):
+        self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "yok")
+        sag_tik.mac_menu_yaz(APP, self.ev, self.yenile)
+        self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "bu")
+        sag_tik.mac_menu_yaz(APP, self.ev, self.yenile)                     # iki kez yazmak zararsız
+        self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "bu")
+        self.assertEqual(sag_tik.mac_menu_durumu("/Applications/UDF Cevirici.app", self.ev), "eksik")
+        sag_tik.mac_menu_sil(self.ev, self.yenile)
+        self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "yok")
+        self.assertEqual(os.listdir(os.path.join(self.ev, "Library", "Services")), [])
+        sag_tik.mac_menu_sil(self.ev, self.yenile)                          # zaten yok: hata değil
+
+    def test_baskasinin_ayni_adli_is_akisina_dokunulmaz(self):
+        yol = sag_tik.is_akisi_yolu(self.ev)
+        os.makedirs(os.path.join(yol, "Contents"))
+        with open(os.path.join(yol, "Contents", "Info.plist"), "w") as f:
+            f.write("bozuk ya da başkasının")
+        self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "baska")
+        with self.assertRaises(sag_tik.SagTikHatasi):
+            sag_tik.mac_menu_yaz(APP, self.ev, self.yenile)
+        sag_tik.mac_menu_sil(self.ev, self.yenile)
+        self.assertFalse(sag_tik.mac_menu_onar(APP, self.ev, yenile=self.yenile))
+        with open(os.path.join(yol, "Contents", "Info.plist")) as f:
+            self.assertEqual(f.read(), "bozuk ya da başkasının")
+        self.assertEqual(self.yenilenen, [])
+
+    def test_onar_tasinan_program(self):
+        sag_tik.mac_menu_yaz("/Users/ayşe/Downloads/UDF Cevirici.app", self.ev, self.yenile)
+        self.assertTrue(sag_tik.mac_menu_onar(APP, self.ev, var_mi=lambda p: False, yenile=self.yenile))
+        self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "bu")
+
+    def test_onar_iki_kopyada_dokunmaz(self):
+        sag_tik.mac_menu_yaz("/Applications/UDF Cevirici.app", self.ev, self.yenile)
+        self.assertFalse(sag_tik.mac_menu_onar(APP, self.ev, var_mi=lambda p: True, yenile=self.yenile))
+        self.assertEqual(sag_tik.mac_menu_durumu("/Applications/UDF Cevirici.app", self.ev), "bu")
+
+    def test_onar_eski_surumu_yeniler_kapali_menuyu_acmaz(self):
+        self.assertFalse(sag_tik.mac_menu_onar(APP, self.ev, yenile=self.yenile))
+        self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "yok")
+        sag_tik.mac_menu_yaz(APP, self.ev, self.yenile)
+        import plistlib
+        yol = os.path.join(sag_tik.is_akisi_yolu(self.ev), "Contents", "Info.plist")
+        bilgi = self.oku(os.path.join("Contents", "Info.plist"))
+        bilgi["NSServices"][0]["NSSendFileTypes"] = ["public.item"]                  # eski sürüm yazmış
+        with open(yol, "wb") as f:
+            plistlib.dump(bilgi, f)
+        self.assertTrue(sag_tik.mac_menu_onar(APP, self.ev, var_mi=lambda p: True, yenile=self.yenile))
+        self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "bu")
+
+    def test_paketlenmemis_ya_da_gecici_kopya_yol_yazmaz(self):
+        from unittest import mock
+        self.assertIsNone(sag_tik.mac_kendi_uygulamasi())                   # kaynaktan çalışıyor
+        for exe, beklenen in [
+                ("/Applications/UDF Cevirici.app/Contents/MacOS/UDF Cevirici", "/Applications/UDF Cevirici.app"),
+                ("/private/var/folders/x/T/AppTranslocation/AB12/d/UDF Cevirici.app/Contents/MacOS/UDF Cevirici",
+                 None)]:
+            with mock.patch.object(sys, "frozen", True, create=True), mock.patch.object(sys, "executable", exe):
+                self.assertEqual(sag_tik.mac_kendi_uygulamasi(), beklenen)
 
 
 if __name__ == "__main__":
