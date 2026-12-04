@@ -16,7 +16,8 @@ h1{font-size:62px;font-weight:800;color:var(--lac);letter-spacing:-.01em}
 .kagit img{width:100%;display:block;border-radius:8px}
 .kagit svg{position:absolute;left:0;top:0;width:100%;height:100%;overflow:visible}
 .kaynak{padding:12px 96px 0;font-size:21px;color:#7b8594}
-.maddeler{display:grid;grid-template-columns:1fr 1fr;column-gap:60px;row-gap:14px;padding:36px 96px 0}
+.ara{font-size:30px;font-weight:700;color:var(--lac);padding:40px 96px 0}
+.maddeler{display:grid;grid-template-columns:1fr 1fr;column-gap:60px;row-gap:16px;padding:20px 96px 0}
 .m{font-size:28px;line-height:1.38;padding-left:30px;position:relative}
 .m:before{content:"";position:absolute;left:2px;top:13px;width:12px;height:12px;border-radius:3px;background:var(--altin)}
 .ayak{margin-top:44px;background:var(--lac);color:#e8edf4;display:flex;justify-content:space-between;align-items:center;padding:26px 96px;font-size:25px}
@@ -34,11 +35,14 @@ h1{font-size:62px;font-weight:800;color:var(--lac);letter-spacing:-.01em}
     <svg class="elnot" viewBox="0 0 736 150" style="display:block;width:100%;margin-top:8px;overflow:visible"><path d="M212,92 Q190,55 175,14" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round"/><path d="M168,30 L174,12 L189,24" fill="none" stroke="#fff" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round"/><text x="222" y="112" font-family="Bradley Hand, Noteworthy, cursive" font-weight="700" font-size="29" fill="#fff" transform="rotate(-4 222 112)">Word belgesi yerinde, doğrulama geçti</text></svg>
   </div>
 </div>
-<p class="kaynak">Gerçek Windows 11 ekranı. Menü, “Daha fazla seçenek göster” altında çıkıyor.</p>
+<p class="kaynak">Gerçek Windows 11 ekranı. Menü “Daha fazla seçenek göster” altında çıkıyor, Ayarlar’daki kutuyla ekleniyor ya da kaldırılıyor. Yönetici izni istemiyor.</p>
+<h2 class="ara">1.2.3’ten bu yana başka neler değişti</h2>
 <div class="maddeler">
-  <div class="m">Ayarlar’daki kutuyu işaretleyince menü ekleniyor, kaldırınca siliniyor.</div>
-  <div class="m">Yönetici izni istemiyor, belgelerin hangi programla açıldığını değiştirmiyor.</div>
-  <div class="m">Word belgesi (.docx, .doc, .rtf, .odt) UDF’ye, UDF belgesi Word’e çevriliyor.</div>
+  <div class="m">“İşbu dilekçe 7 sayfadır” gibi cümlelerde sayfa sayısı ve “Madde 1.” numaraları artık düşmüyor.</div>
+  <div class="m">Form alanlı tablo satırları ve gruplanmış metin kutuları eksiksiz çevriliyor.</div>
+  <div class="m">Web’den “Word’e aktar” ile indirilen belgeler, Word kuruluysa artık boş çıkmıyor.</div>
+  <div class="m">Klasörde aynı adlı bir UDF varsa program sormadan üzerine yazmıyor.</div>
+  <div class="m">Windows’ta .doc belgelerindeki makrolar çeviri sırasında çalışmıyor.</div>
   <div class="m">Sağ tıkla açılırken program, belgenin klasöründeki yabancı dosyaları yüklemiyor.</div>
 </div>
 <div class="ayak"><span>İndirmek için: <b>github.com/miasimbilir/udf-cevirici</b></span><span>Av. Mevlana İbrahim Asım Bilir</span></div>
