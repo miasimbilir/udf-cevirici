@@ -55,6 +55,23 @@ Program macOS'ta geliştirildi; Windows'ta şu ikisine ayrıca bakın:
 
 2. JPEG görsel içeren bir Word belgesi çevirin; görsel UDF'de görünmeli.
 
+3. Sağ tık menüsü ve güvenli başlangıç (1.3):
+   a. sinama.txt içinde "Güvenli başlangıç: çalışma klasörü …\udf_cevirici_ck_…;
+      DLL araması daraltıldı" satırı olmalı; "sürükle-bırak: çalışıyor" yazmalı.
+   b. Programı açın. Belge eklemeden "Ayarlar" kutusunda sağ tık seçeneği
+      görünmeli. İşaretleyin; Gezgin'de adı boşluklu ve Türkçe harfli bir
+      .docx'e sağ tıklayın (Windows 11: "Diğer seçenekleri göster"):
+      "UDF Çevirici ile çevir" çıkmalı, tıklayınca belge kendiliğinden
+      çevrilmeli. Aynısını bir .udf ile deneyin.
+   c. Kutuyu kaldırın; menü kaybolmalı. Kayıt Defteri'nde
+      HKEY_CURRENT_USER\Software\Classes\SystemFileAssociations\.docx\shell
+      altında UDFCevirici kalmamalı.
+   d. Belgenin klasörüne java.exe ve powershell.exe adıyla zararsız bir
+      program (ör. notepad.exe'nin kopyası) koyun; sağ tıkla bir .doc
+      çevirin ve Editör önizlemesi alın. Not Defteri AÇILMAMALI.
+   e. Dosya seçme ve "Kayıt yeri → Değiştir…" pencereleri geçici bir
+      klasörde (udf_cevirici_ck_…) değil, alışılmış yerde açılmalı.
+
 
 NOTLAR
 ------

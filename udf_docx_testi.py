@@ -11,6 +11,8 @@
      numarası bitleri, startPage, borderTable/borderRow, headerRow, imzalı arşiv...).
   3. BOZUK GİRDİ: temiz hata, traceback yok.
 Her çıktı udf_dogrula.dogrula_docx() denetiminden de geçer.
+Sonda, Windows sağ tık menüsünün birim testleri (sag_tik_testi.py) tek satır olarak bu koşuya katılır:
+gece test aracı yalnız bu dosyayı ve udf_senaryo_testi.py'yi çalıştırıyor (29.11.2026).
 
 Kullanım:
     python3 araclar/udf_docx_testi.py [-k süzgeç] [--tut KLASOR]
@@ -787,6 +789,25 @@ def bad_inputs(work):
     return res
 
 
+def sag_tik_satiri():
+    """sag_tik_testi.py'nin birim testlerini çalıştırır; sonuç tablosuna tek satır döndürür."""
+    import io
+    import unittest
+    note = 'Windows sağ tık menüsü: kayıt üretimi, komut satırı, çalışma klasörü (sag_tik_testi.py)'
+    try:
+        import sag_tik_testi
+        s = unittest.TextTestRunner(stream=io.StringIO(), verbosity=0).run(
+            unittest.defaultTestLoader.loadTestsFromModule(sag_tik_testi))
+        errs = [f'{t.id().split(".", 1)[-1]}: ' + ' | '.join(iz.strip().splitlines()[-2:])[:300]
+                for t, iz in s.failures + s.errors]
+        if not errs and not s.testsRun:
+            errs = ['hiç test bulunamadı']
+        note += f' — {s.testsRun} birim testi' + (f', {len(s.skipped)} atlandı' if s.skipped else '')
+    except Exception as ex:
+        errs = [f'{type(ex).__name__}: {ex}'[:200]]
+    return ('sag_tik', note, 'GEÇTİ' if not errs else 'KALDI', errs)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('-k', default='', help='senaryo adına göre süz')
@@ -832,6 +853,11 @@ def main():
     if not a.k or 'gecersiz' in a.k:                        # 3) bozuk girdi
         for name, note, errs in bad_inputs(work):
             rows.append((name, note, 'GEÇTİ' if not errs else 'KALDI', errs))
+
+    # 4) sağ tık menüsü (ayrı dosyadaki birim testleri). Yalnız uygulama kaynağında vardır; araclar/ ve paylaşım
+    # kopyalarında sag_tik_testi.py olmadığı için satır eklenmez.
+    if (not a.k or 'sag_tik' in a.k) and os.path.exists(os.path.join(HERE, 'sag_tik_testi.py')):
+        rows.append(sag_tik_satiri())
 
     if not rows:
         sys.exit('süzgece uyan senaryo yok')

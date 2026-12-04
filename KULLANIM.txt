@@ -45,7 +45,7 @@ belgenize dokunulmaz.
     Sistem Ayarları → Gizlilik ve Güvenlik → Otomasyon → UDF Çevirici.
 
 
-AYARLAR (yalnız Word → UDF için)
+AYARLAR (ilk ikisi yalnız Word → UDF için)
   Sayfa numarası : "Word'deki gibi" — Word altbilgisinde sayfa numarası
                    varsa UDF'de de olur (hizası ve "3/12" biçimi dâhil).
                    "Ekle" / "Ekleme" ile zorlanır.
@@ -54,6 +54,25 @@ AYARLAR (yalnız Word → UDF için)
                    uzatır; "Yalnız yazı" sadece koyu zemindeki beyaz yazıyı
                    korur; "Yok" hiçbir şey yapmaz.
   Kayıt yeri     : Belgenin yanı ya da seçtiğiniz klasör (iki yön için).
+
+
+SAĞ TIK MENÜSÜ (yalnız Windows)
+Ayarlar'daki "Dosyaya sağ tıklayınca "UDF Çevirici ile çevir" görünsün"
+kutusunu işaretlerseniz, Windows Gezgini'nde bir .docx, .doc, .rtf, .odt ya
+da .udf dosyasına sağ tıkladığınızda menüde "UDF Çevirici ile çevir" çıkar.
+Tıklayınca program açılır ve belgeyi hemen çevirir; çıktı belgenin yanına
+yazılır. Aynı adlı bir UDF varsa yine önce sorar.
+  - Windows 11'de menü "Diğer seçenekleri göster" altındadır.
+  - Menü yalnız sizin kullanıcı hesabınıza eklenir; yönetici izni istemez,
+    dosyaların hangi programla açıldığını değiştirmez.
+  - Tek dosya seçiliyken görünür. Birden çok belge için programı açıp
+    belgeleri pencereye bırakın.
+  - Kutuyu kaldırınca menü silinir. Programı bilgisayardan silecekseniz
+    önce kutuyu kaldırın. Programı başka bir klasöre taşırsanız bir kez
+    açmanız yeter; menü yeni yerine göre düzelir.
+  - Pencere açmadan eklemek / kaldırmak için:
+      "UDF Cevirici.exe" --sag-tik-ekle
+      "UDF Cevirici.exe" --sag-tik-kaldir
 
 
 EDİTÖR ÖNİZLEMESİ

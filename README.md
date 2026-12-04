@@ -93,6 +93,7 @@ python3 udf_dogrula.py belge.udf belge.docx
 python3 udf_onizle.py belge.udf -o onizleme          # Editör motoruyla sayfa PNG'leri
 python3 udf_senaryo_testi.py --editor                # Word → UDF senaryo testleri
 python3 udf_docx_testi.py                            # UDF → Word: gidiş dönüş + Editör örnekleri
+python3 sag_tik_testi.py                             # Windows sağ tık menüsü (Windows gerekmez)
 ```
 
 İsteğe bağlı paketler: `tkinterdnd2` (sürükle-bırak), `pillow` (JPEG çevirisi).
@@ -107,8 +108,10 @@ python3 udf_docx_testi.py                            # UDF → Word: gidiş dön
 | `ofis_docx.py` | .doc/.rtf/.odt/.pages → .docx: kurulu Word (Windows'ta COM, Mac'te AppleScript) ya da Pages ile |
 | `udf_dogrula.py` | iki yönün doğrulaması: ofset zinciri, paket bütünlüğü, tablo tutarlılığı, kelime kapsaması |
 | `udf_onizle.py`, `udf_onizle/` | kurulu UYAP Editör'ün motoruyla, pencere açmadan sayfa çizimi |
+| `sag_tik.py` | Windows sağ tık menüsü (kullanıcı başına kayıt, yönetici izni yok) ve güvenli başlangıç: çalışma klasörü belgenin klasöründen ayrılır, DLL araması daraltılır |
 | `udf_senaryo_testi.py` | Word → UDF senaryo testleri (DOCX'leri kendisi üretir) |
-| `udf_docx_testi.py` | UDF → Word testleri: gidiş dönüş karşılaştırması ve elle kurulan Editör örnekleri |
+| `udf_docx_testi.py` | UDF → Word testleri: gidiş dönüş karşılaştırması ve elle kurulan Editör örnekleri; sonda `sag_tik_testi.py`'yi de çalıştırır |
+| `sag_tik_testi.py` | sağ tık menüsünün birim testleri (sahte kayıt defteriyle; Windows gerekmez) |
 
 ## Koşullar
 

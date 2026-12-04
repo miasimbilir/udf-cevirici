@@ -31,6 +31,15 @@ from tkinter import filedialog, messagebox, ttk
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
+import sag_tik
+
+# Güvenli başlangıç (gece bulgusu 25; yalnız Windows'ta iş yapar): Gezgin'de sağ tıkla ya da belge programın
+# üzerine bırakılarak açılan sürecin çalışma klasörü BELGENİN klasörüdür; oradaki sahte java.exe / DLL
+# yüklenebilirdi. Sürükle-bırak kitaplığı, Word ve Editör çağrılarından ÖNCE argümanlar ilk klasöre göre tam
+# yola çevrilir, çalışma klasörü TEMP altında boş bir klasöre alınır, DLL araması daraltılır. Modül başka
+# bir yerden içe aktarılırsa (derle-macos.sh sürümü böyle okur) hiçbir şeye dokunulmaz.
+_ARGUMAN = sag_tik.baslat() if __name__ == "__main__" else None
+
 import ofis_docx
 import udf_docx
 import udf_onizle
@@ -45,7 +54,7 @@ except Exception:
     TEMEL_PENCERE, SURUKLENEBILIR = tk.Tk, False
 
 UYGULAMA_ADI = "UDF Çevirici"
-SURUM = "1.2.4"
+SURUM = "1.3"
 YAZAR = "Av. Arb. Mevlana İbrahim Asım Bilir"
 YAZAR_EK = "av.ibrahimbilir@gmail.com"
 TELIF = "© 2026 Av. Arb. Mevlana İbrahim Asım Bilir"
@@ -179,6 +188,7 @@ def belge_cevir(kaynak, hedef_klasor=None, sayfa_no="otomatik", dolgu="bant", al
     s["cikti"] = cikti
     gecici = cikti + ".gecici"
     _YAZILAN.add(gecici)
+    sag_tik.guvenli_klasore_don()                           # Word/PowerShell belgenin klasöründen başlatılmasın
     ara = None                                              # .doc/.rtf/.odt/.pages -> geçici .docx
     try:
         if ters:
@@ -363,6 +373,7 @@ def rapor_metni(sonuclar):
 
 def klasorde_goster(yol):
     try:
+        sag_tik.guvenli_klasore_don()
         if sys.platform == "darwin":
             subprocess.run(["open", "-R", yol])
         elif os.name == "nt":
@@ -377,6 +388,7 @@ def klasorde_goster(yol):
 
 def dosya_ac(yol):
     try:
+        sag_tik.guvenli_klasore_don()
         if sys.platform == "darwin":
             subprocess.run(["open", yol])
         elif os.name == "nt":
@@ -513,6 +525,15 @@ class Uygulama(TEMEL_PENCERE):
         self.hedef_yazi = ttk.Label(s2, text="Belgenin yanına", foreground=self.renk["soluk"])
         self.hedef_yazi.pack(side="left")
         ttk.Button(s2, text="Değiştir…", width=10, command=self.hedef_sec).pack(side="right")
+        # Yalnız Windows: Gezgin'deki sağ tık menüsü. Kutu işaretlenince bu kullanıcı için kaydedilir (yönetici
+        # izni istemez), kaldırılınca silinir. Belge eklenmeden de görünür (listeyi_ciz).
+        self.ayar_sagtik = self.sag_tik_var = None
+        if sag_tik.destekleniyor():
+            s3 = self.ayar_sagtik = ttk.Frame(self.ayar)
+            s3.pack(fill="x", pady=(6, 0))
+            self.sag_tik_var = tk.BooleanVar(value=sag_tik.menu_acik())
+            ttk.Checkbutton(s3, variable=self.sag_tik_var, command=self.sag_tik_degisti,
+                            text=f"Dosyaya sağ tıklayınca \"{sag_tik.MENU_YAZISI}\" görünsün").pack(side="left")
 
         # --- eylem ve durum ---
         self.btn_cevir = ttk.Button(dis, text="Çevir", command=self.cevir_baslat)
@@ -605,10 +626,16 @@ class Uygulama(TEMEL_PENCERE):
             self.ayar.pack(fill="x", pady=(10, 0), after=self.liste_cerceve)
             self.btn_cevir.pack(pady=(12, 0), after=self.ayar)
             self.sayi_yazi.configure(text=f"{len(self.yollar)} belge")
+            if self.ayar_sagtik is not None:                # Windows: boş listede gizlenen satır geri gelir
+                self.ayar_kayit.pack(fill="x", pady=(6, 0), before=self.ayar_sagtik)
             if any(not y.lower().endswith(".udf") for y in self.yollar):
                 self.ayar_word.pack(fill="x", before=self.ayar_kayit)
             else:
                 self.ayar_word.pack_forget()
+        elif self.ayar_sagtik is not None:                  # Windows: sağ tık kutusu belge eklenmeden de görünür
+            for w in (self.liste_cerceve, self.btn_cevir, self.ayar_word, self.ayar_kayit):
+                w.pack_forget()
+            self.ayar.pack(fill="x", pady=(10, 0), after=self.birak)
         else:
             for w in (self.liste_cerceve, self.ayar, self.btn_cevir):
                 w.pack_forget()
@@ -626,6 +653,25 @@ class Uygulama(TEMEL_PENCERE):
         else:
             self.hedef_klasor = None
             self.hedef_yazi.configure(text="Belgenin yanına")
+
+    # ------------------------------------------------------- sağ tık (Windows)
+    def sag_tik_degisti(self):
+        """Ayarlar'daki kutu: işaretlenince menü bu kopyaya yazılır, kaldırılınca silinir."""
+        try:
+            sag_tik.menu_ayarla(self.sag_tik_var.get())
+        except sag_tik.SagTikHatasi as e:
+            self.sag_tik_var.set(sag_tik.menu_acik())       # kutu gerçek durumu göstersin
+            messagebox.showwarning(UYGULAMA_ADI, f"Sağ tık menüsü değiştirilemedi:\n\n{e}")
+
+    def sag_tik_ac(self, yollar):
+        """Gezgin'de sağ tıklanan belge: listeye eklenir ve çeviri kendiliğinden başlar. Aynı adlı bir UDF
+        varsa cevir_baslat yine sorar; ayarlar varsayılandır (belgenin yanına yazılır)."""
+        self.ekle(yollar)
+        eksik = [y for y in yollar if not os.path.exists(y)]
+        if eksik:
+            self.durum_goster("kirmizi", "Belge bulunamadı", eksik[0])
+        elif self.yollar:
+            self.after(200, self.cevir_baslat)
 
     def durum_goster(self, tur, baslik, detay):
         renk = self.renk[tur]
@@ -765,6 +811,7 @@ class Uygulama(TEMEL_PENCERE):
 
     def _onizle_isi(self, udf):
         try:
+            sag_tik.guvenli_klasore_don()                   # java belgenin klasöründen başlatılmasın
             klasor = tempfile.mkdtemp(prefix="udf_onizleme_")
             _GECICI_KLASORLER.append(klasor)
             _, sayfalar = udf_onizle.onizle(udf, klasor, olcek=1.4)
@@ -1000,6 +1047,23 @@ def sinama(yollar=None, rapor_yolu=None):
             pil = "Pillow " + PIL.__version__
         except Exception:
             pil = "Pillow yok (JPEG için sistem aracı denenir)"
+        # Sağ tık menüsü (yalnız Windows'ta kaydedilir; kayıt üretimi her yerde sınanır, deftere YAZILMAZ)
+        ornek_exe = r"C:\Users\Ayşe Öz\İndirilenler\UDF Cevirici.exe"
+        komutlar = [d for alt, ad, d in sag_tik.kayitlar([ornek_exe]) if alt.endswith("\\command")]
+        assert len(komutlar) == len(sag_tik.UZANTILAR) and all(
+            sag_tik.komut_parcala(k.replace("%1", r"C:\a b\ç.udf")) == [ornek_exe, sag_tik.BAYRAK, r"C:\a b\ç.udf"]
+            for k in komutlar), "sağ tık komutu bozuk"
+        if os.name == "nt" and _ARGUMAN:
+            g = _ARGUMAN["guvenlik"]
+            assert g["klasor"] and os.path.samefile(os.getcwd(), g["klasor"]), \
+                "çalışma klasörü güvenli bir klasöre alınamadı (gece bulgusu 25)"
+            try:
+                menu = {"yok": "kapalı", "bu": "açık", "eksik": "açık (eksik uzantı var)",
+                        "baska": "başka bir kopyaya kayıtlı"}[sag_tik.menu_durumu()]
+            except Exception as e:
+                menu = f"okunamadı ({type(e).__name__})"
+            yaz(f"Güvenli başlangıç: çalışma klasörü {g['klasor']}; DLL araması "
+                f"{'daraltıldı' if g['dll'] else 'DARALTILAMADI'}; sağ tık menüsü: {menu}")
         yaz(f"SINAMA TAMAM — iki yön, çekirdek ve arayüz çalışıyor (Tcl/Tk {tk.TkVersion}, "
             f"sürükle-bırak: {dnd}, {pil}, {ofis}, UYAP Editör: {editor}).")
     except AssertionError as e:
@@ -1018,17 +1082,25 @@ def sinama(yollar=None, rapor_yolu=None):
 
 
 def main():
-    if "--sinama" in sys.argv:
-        rapor = None
-        if "--rapor" in sys.argv:
-            i = sys.argv.index("--rapor")
-            rapor = sys.argv[i + 1] if i + 1 < len(sys.argv) else None
-        return sinama([y for y in sys.argv[1:] if y.lower().rstrip("/").endswith(KABUL)], rapor)
+    # Yollar, çalışma klasörü değişmeden önce tam yola çevrilmiş olarak gelir (en baştaki sag_tik.baslat).
+    a = _ARGUMAN or sag_tik.arguman_coz(sys.argv[1:])
+    if a["kip"] in ("ekle", "kaldir"):                      # --sag-tik-ekle / --sag-tik-kaldir: penceresiz
+        return sag_tik.kur_kaldir(a["kip"])
+    if a["kip"] == "sinama":
+        return sinama([y for y in a["yollar"] if y.lower().rstrip("/\\").endswith(KABUL)], a["rapor"])
     if tk.TkVersion < 8.6:
         print(f"UYARI: Tcl/Tk {tk.TkVersion} çok eski; pencere boş görünebilir.", file=sys.stderr)
     _eski_gecicileri_sil()
+    if sag_tik.destekleniyor():
+        try:
+            sag_tik.menu_onar()                             # menü açıkken program taşındıysa kayıt yeni yere döner
+        except Exception:                                   # menü onarılamadı diye program açılmamazlık etmesin
+            pass
     uyg = Uygulama()
-    uyg.ekle([y for y in sys.argv[1:] if os.path.exists(y)])
+    if a["kip"] == "sag-tik":
+        uyg.sag_tik_ac(a["yollar"])
+    else:
+        uyg.ekle([y for y in a["yollar"] if os.path.exists(y)])
     uyg.mainloop()
     return 0
 
