@@ -216,8 +216,17 @@ def _ppr_props(ppr):
         if sp.get(w('line')) is not None:
             rule = sp.get(w('lineRule')) or 'auto'
             # UDF LineSpacing = satır yüksekliğine eklenen oran (1.15 -> 0.15)
-            d['line'] = max(0.0, float(sp.get(w('line'))) / 240 - 1) \
-                if rule == 'auto' else 0.0
+            try:
+                v = float(sp.get(w('line')))
+            except ValueError:
+                v = None
+            if v is not None and rule == 'auto':
+                d['line'] = max(0.0, v / 240 - 1)
+            elif v is not None:
+                # "Tam" / "En az" aralık: w:line punto x 20. Oran yazı boyutuna bağlıdır; boyut burada
+                # bilinmediği için ham değer saklanır, parse_paragraph _line_ratio ile çevirir (19.12.2026;
+                # önceden tek satır yazılıyordu).
+                d['line'] = (rule, v / 20)
     ind = ppr.find(w('ind'))
     if ind is not None:
         d['ind'] = _ind(ind)
@@ -932,6 +941,97 @@ def _page_pattern_only(rest):
     return len(rest.strip()) <= 24 and all(t in _PAGE_WORDS for t in toks)
 
 
+def _page_parts(p):
+    """Altbilgideki sayfa numarası kalıbının parçaları: {'fore', 'sep', 'after'} ya da None.
+    "Sayfa {PAGE} / {NUMPAGES}" -> fore "Sayfa ", sep " / ", after ""; "- {PAGE} -" -> fore "- ", after " -".
+    Editör bu üç metni pageNumber-foreStr / -seperator / -afterStr'den olduğu gibi çizer (boşluk eklemez;
+    19.12.2026 önizleme). Sıra PAGE [NUMPAGES] değilse (toplam önce) None: eski davranış."""
+    seq = []                                      # ('t', metin) | ('f', 'PAGE' / 'NUMPAGES')
+    stack = []                                    # karmaşık alan düzeyleri: [yönerge, sayfa_alanı_mı, yazıldı_mı]
+
+    def emit_field(instr):
+        tok = instr.strip().split()[0].upper()
+        seq.append(('f', 'PAGE' if tok == 'PAGE' else 'NUMPAGES'))
+
+    def walk(el):
+        for c in el:
+            tag = c.tag.split('}')[1] if '}' in c.tag else c.tag
+            if tag in ('del', 'moveFrom', 'txbxContent', 'drawing', 'pict', 'pPr', 'rPr'):
+                continue
+            if tag == 'fldSimple' and _is_page_field(c.get(w('instr'))):
+                emit_field(c.get(w('instr')))
+                continue
+            if tag == 'fldChar':
+                t = c.get(w('fldCharType'))
+                if t == 'begin':
+                    stack.append(['', False, False])
+                elif stack and t in ('separate', 'end'):
+                    lv = stack[-1]
+                    lv[1] = _is_page_field(lv[0])
+                    if lv[1] and not lv[2] and not any(x[1] for x in stack[:-1]):
+                        emit_field(lv[0])
+                        lv[2] = True
+                    if t == 'end':
+                        stack.pop()
+                continue
+            if tag == 'instrText':
+                if stack:
+                    stack[-1][0] += c.text or ''
+                continue
+            if tag in ('t', 'tab') and c.tag.startswith(f'{{{W}}}'):
+                if not any(x[1] for x in stack):
+                    seq.append(('t', (c.text or '') if tag == 't' else ' '))
+                continue
+            walk(c)
+
+    walk(p)
+    flds = [i for i, (k, _) in enumerate(seq) if k == 'f']
+    if not flds or seq[flds[0]][1] != 'PAGE':
+        return None
+    txt = lambda a, b: ''.join(v for k, v in seq[a:b] if k == 't')
+    tot = next((i for i in flds[1:] if seq[i][1] == 'NUMPAGES'), None)
+    fore = txt(0, flds[0]).lstrip()
+    if tot is None:
+        sep, after = '', txt(flds[0] + 1, len(seq))
+    else:
+        sep, after = txt(flds[0] + 1, tot), txt(tot + 1, len(seq))
+    after = after.rstrip()
+    return {'fore': clean(fore), 'sep': clean(sep), 'after': clean(after)}
+
+
+def _page_result_run(p):
+    """Paragraftaki ilk PAGE alanının Word'de görünen değerini taşıyan run (metinli ilk sonuç run'ı);
+    sonuç boşsa alanın başladığı run. Basit alanda (w:fldSimple) içindeki ilk metinli run."""
+    for fs in p.iter(w('fldSimple')):
+        if ((fs.get(w('instr')) or '').strip().split() or [''])[0].upper() == 'PAGE':
+            r = next((x for x in fs.iter(w('r')) if x.find(w('t')) is not None), None)
+            if r is not None:
+                return r
+    stack = []                                    # düzey: [yönerge, başlangıç run'ı, sonuç bölümünde mi]
+    for r in p.iter(w('r')):
+        fc = r.find(w('fldChar'))
+        if fc is not None:
+            t = fc.get(w('fldCharType'))
+            if t == 'begin':
+                stack.append(['', r, False])
+            elif stack and t == 'separate':
+                stack[-1][2] = True
+            elif stack and t == 'end':
+                lv = stack.pop()
+                if (lv[0].strip().split() or [''])[0].upper() == 'PAGE':
+                    return lv[1]                  # sonuç run'ı yok: alanın kendi run biçimi
+            continue
+        it = r.find(w('instrText'))
+        if it is not None:
+            if stack:
+                stack[-1][0] += it.text or ''
+            continue
+        if stack and stack[-1][2] and r.find(w('t')) is not None and \
+                (stack[-1][0].strip().split() or [''])[0].upper() == 'PAGE':
+            return r
+    return None
+
+
 def _iter_runs(p, keep_page=False):
     """Paragrafın kendi run'ları. Atlananlar: metin kutusu içindekiler (ayrı paragraf
     olur), taşıma kaynağı (w:moveFrom), silinmiş içerik (w:del), PAGE/NUMPAGES alan önbelleği.
@@ -944,14 +1044,23 @@ def _iter_runs(p, keep_page=False):
     # sekme ve satır sonu da silinmiştir (atlanmazsa silinmiş dipnot/görsel belgeye geri geliyordu).
     for tag in ('txbxContent', 'moveFrom', 'del'):
         for el in p.iter(w(tag)):
-            skip.update(id(r) for r in el.iter(w('r')))
+            skip.update(id(r) for r in el.iter())          # run'lar ve (metin kutusundaki) denklemler
     for fs in p.iter(w('fldSimple')):
         if not keep_page and _is_page_field(fs.get(w('instr'))):
             skip.update(id(r) for r in fs.iter(w('r')))
     stack = []                                    # iç içe alanlar (içindekiler > PAGEREF): düzey başına gizleme
     instr = []                                    # her düzeyin şimdiye kadarki yönergesi
-    for r in p.iter(w('r')):
-        if id(r) in skip:
+    # Denklem (m:oMathPara / m:oMath) bütün olarak, belgedeki yerinde verilir; içindeki run'lar ayrıca
+    # verilmez (19.12.2026).
+    for el in p.iter():
+        if el.tag in (f'{{{MATH}}}oMathPara', f'{{{MATH}}}oMath'):
+            skip.update(id(x) for x in el.iter() if x is not el)
+    for r in p.iter():
+        if r.tag in (f'{{{MATH}}}oMathPara', f'{{{MATH}}}oMath'):
+            if id(r) not in skip and not any(stack):
+                yield r
+            continue
+        if r.tag != w('r') or id(r) in skip:
             continue
         fc = r.find(w('fldChar'))
         if fc is not None:
@@ -974,6 +1083,96 @@ def _iter_runs(p, keep_page=False):
         if any(stack):
             continue
         yield r
+
+
+def _line_ratio(line, runs, base_size):
+    """'line' değeri -> UDF LineSpacing oranı. ('exact'|'atLeast', punto) ise satırın en büyük yazı
+    boyutundan oran hesaplanır: Editör satır yüksekliği = tek satır x (1 + oran), tek satır ≈ boyut x LINE_K
+    (Times New Roman 12 punto 14,0; 20 punto 23,0 punto ölçüldü, 19.12.2026 önizleme). Tek satırdan
+    küçük tam aralık taşınamaz (oran 0'ın altına inmez); "en az" zaten tek satırın altına inmez."""
+    if not isinstance(line, tuple):
+        return line
+    sizes = [f.get('size') for t, f in runs if 'image' not in f and t.strip() and f.get('size')]
+    size = max(sizes) if sizes else (base_size or 12)
+    return max(0.0, line[1] / (size * LINE_K) - 1)
+
+
+_NARY = '\u222b'                                 # m:nary varsayılan işareti: ∫
+_KOK = {'2': '\u221a', '3': '\u221b', '4': '\u221c'}
+
+
+def _m(tag):
+    return f'{{{MATH}}}{tag}'
+
+
+def _math_lin(el):
+    """Word denklemi (OMML) -> doğrusal düz metin. Kesir (a)/(b), üs x^2, alt simge x_i, kök √(x),
+    ayraç (…), toplam/integral ∑_(alt)^(üst) ifade; tanınmayan yapıda alt öğelerin metni art arda
+    yazılır (19.12.2026, kendi yazımımız)."""
+    def lin(x):
+        return '' if x is None else _math_lin(x)
+
+    def wrap(s):
+        s = s.strip()
+        return s if re.fullmatch(r'[^\W_]+|[\d.,]+', s) else f'({s})'
+
+    def val(prop, name, default):
+        e = el.find(f'{_m(prop)}/{_m(name)}')
+        if e is None:
+            return default
+        v = e.get(_m('val'))
+        return v if v is not None else default
+
+    tag = el.tag.split('}')[1] if '}' in el.tag else el.tag
+    ns = el.tag[1:].split('}')[0] if el.tag.startswith('{') else ''
+    if ns == W:                                   # denklem içindeki Word run'ı (m:r dışında düz metin)
+        if tag in ('t', 'delText'):
+            return (el.text or '') if tag == 't' else ''
+        if tag in ('del', 'moveFrom', 'rPr'):
+            return ''
+        return ''.join(lin(c) for c in el)
+    if tag == 't':
+        return el.text or ''
+    if tag.endswith('Pr'):                        # fPr, sSupPr, ctrlPr, rPr …: biçim, metin değil
+        return ''
+    ch = lambda n: el.find(_m(n))
+    if tag == 'oMathPara':
+        return '\n'.join(lin(c) for c in el.findall(_m('oMath')))
+    if tag == 'f':
+        return f'{wrap(lin(ch("num")))}/{wrap(lin(ch("den")))}'
+    if tag == 'sSup':
+        return f'{lin(ch("e"))}^{wrap(lin(ch("sup")))}'
+    if tag == 'sSub':
+        return f'{lin(ch("e"))}_{wrap(lin(ch("sub")))}'
+    if tag == 'sSubSup':
+        return f'{lin(ch("e"))}_{wrap(lin(ch("sub")))}^{wrap(lin(ch("sup")))}'
+    if tag == 'sPre':
+        return f'_{wrap(lin(ch("sub")))}^{wrap(lin(ch("sup")))}{lin(ch("e"))}'
+    if tag == 'rad':
+        deg = lin(ch('deg')).strip()
+        kok = _KOK.get(deg or '2') or f'{deg}\u221a'
+        return kok + wrap(lin(ch('e')))
+    if tag == 'd':
+        beg, end, sep = val('dPr', 'begChr', '('), val('dPr', 'endChr', ')'), val('dPr', 'sepChr', '|')
+        return beg + sep.join(lin(e) for e in el.findall(_m('e'))) + end
+    if tag == 'nary':
+        s = val('naryPr', 'chr', _NARY)
+        sub, sup = lin(ch('sub')).strip(), lin(ch('sup')).strip()
+        s += (f'_{wrap(sub)}' if sub else '') + (f'^{wrap(sup)}' if sup else '')
+        return f'{s} {lin(ch("e"))}'
+    if tag == 'func':
+        e = lin(ch('e')).strip()
+        return lin(ch('fName')) + (f' {e}' if re.fullmatch(r'[^\W_]+', e) else wrap(e) if e else '')
+    if tag == 'limLow':
+        return f'{lin(ch("e"))}_{wrap(lin(ch("lim")))}'
+    if tag == 'limUpp':
+        return f'{lin(ch("e"))}^{wrap(lin(ch("lim")))}'
+    if tag == 'm':                                # matris: [a, b; c, d]
+        rows = [', '.join(lin(e) for e in mr.findall(_m('e'))) for mr in el.findall(_m('mr'))]
+        return '[' + '; '.join(rows) + ']'
+    if tag == 'eqArr':                            # denklem dizisi: her biri ayrı satır
+        return '\n'.join(lin(e) for e in el.findall(_m('e')))
+    return ''.join(lin(c) for c in el)
 
 
 def _empty_para(in_cell=False):
@@ -1015,12 +1214,10 @@ def parse_paragraph(p, ctx, in_cell=False, extra=None, warn=None):
     if has_pagefld and ctx.get('body'):
         warn.add('gövdedeki sayfa numarası/sayısı alanı Word\'deki değeriyle sabit metin olarak yazıldı; Editör\'de '
                  'sayfalar değişirse elle düzeltin')
-    if p.find(f'.//{{{MATH}}}oMath') is not None:
-        # Denklemin metni m:t'de durur; ne çevirici ne doğrulayıcı onu okur. Sessizce düşmesin (17.11.2026).
-        warn.add('Word denklemi taşınmadı (UDF\'de denklem yok); denklemi metin ya da görsel olarak ekleyin')
-    for r in _iter_runs(p, bool(ctx.get('body'))):
-        rpr = r.find(w('rPr'))
+    def run_fmt(r):
+        """Run'ın etkin biçimi: paragraf stili > karakter stili (rStyle) > run'ın kendi rPr'si."""
         fmt = {k: base.get(k) for k in FMT_KEYS if base.get(k)}
+        rpr = r.find(w('rPr'))
         if rpr is not None:
             rs = rpr.find(w('rStyle'))
             if rs is not None:
@@ -1032,6 +1229,26 @@ def parse_paragraph(p, ctx, in_cell=False, extra=None, warn=None):
                     fmt[k] = v
                 else:
                     fmt.pop(k, None)
+        return fmt
+
+    for r in _iter_runs(p, bool(ctx.get('body'))):
+        if r.tag not in (f'{{{MATH}}}oMathPara', f'{{{MATH}}}oMath'):
+            fmt = run_fmt(r)
+        else:
+            fmt = {k: base.get(k) for k in FMT_KEYS if base.get(k)}
+        if r.tag in (f'{{{MATH}}}oMathPara', f'{{{MATH}}}oMath'):
+            # UDF'de denklem yok: denklem yerinde doğrusal düz metin olarak yazılır ("(a)/(b)", "x^2", "√(…)").
+            # Önceden metni hiç yazılmıyordu (17.11.2026 yalnız uyarı; 19.12.2026 metin).
+            mt = '\n'.join(clean(x) for x in _math_lin(r).split('\n')).strip('\n')
+            if mt.strip():
+                warn.add('Word denklemi düz metin olarak yazıldı ("(a)/(b)", "x^2" biçiminde; UDF\'de denklem '
+                         'yok); denklemleri kontrol edin')
+                for i, part in enumerate(mt.split('\n')):
+                    if i:
+                        lines.append([])
+                    if part:
+                        lines[-1].append((part, dict(fmt)))
+            continue
         if fmt.pop('hidden', None):
             continue                              # gizli metin (w:vanish)
         caps = fmt.pop('caps', None)
@@ -1149,7 +1366,7 @@ def parse_paragraph(p, ctx, in_cell=False, extra=None, warn=None):
              'list': listattr if first else '', 'literal': False, 'in_cell': in_cell,
              'before': eff.get('before') if first else None,
              'after': eff.get('after') if last else None,
-             'line': eff.get('line'), 'tabs': eff.get('tabs'),
+             'line': _line_ratio(eff.get('line'), merged, base.get('size')), 'tabs': eff.get('tabs'),
              'border_top': own.get('border_top') if first else None,
              'pagefld': has_pagefld, 'text_w': ctx.get('text_w'), 'base_size': base.get('size'),
              'avail': max(60.0, ctx.get('text_w', 450.0) - (ind.get('left') or 0) - (ind.get('right') or 0))}
@@ -1166,6 +1383,13 @@ def parse_paragraph(p, ctx, in_cell=False, extra=None, warn=None):
             d['indent'].pop('hanging', None)
         out.append(d)
     firstp = next((x for x in out if x['type'] == 'p'), None)
+    if has_pagefld and not ctx.get('body') and firstp is not None:
+        # Üst/altbilgide alanın Word'deki değeri atılır; Editör'ün çizeceği numaranın biçimi o değerin run'ından
+        # alınır. Önceden alan dışında kalan ilk metin run'ından ("/" ayracı) alınıyordu: numara kalın, ayraç
+        # düz olunca kalınlık kayboluyordu (19.12.2026, antetli dilekçe altbilgisi).
+        rr = _page_result_run(p)
+        if rr is not None:
+            firstp['page_fmt'] = run_fmt(rr)
     if float_img is not None:
         if firstp is None:
             firstp = _empty_para()
@@ -1781,7 +2005,7 @@ def _has_text(paras):
 
 def read_hf(z, ctx, info, doc_rels, warn):
     """{'header': [(paragraflar, sayfa_no_var_mı, aralık_özniteliği)], 'footer': [...]}"""
-    out, bgs = {}, {}
+    out, bgs, page_strs = {}, {}, {}
     for kind in ('header', 'footer'):
         cands = {}
         for typ, rid in info[kind].items():
@@ -1818,7 +2042,11 @@ def read_hf(z, ctx, info, doc_rels, warn):
             for b in iter_blocks(root):
                 for p in ([b] if b.tag == w('p') else
                           [q for tr in _rows(b) for c in _cells(tr) for q in cell_paragraphs(c)]):
-                    paras.extend(x for x in parse_paragraph(p, ctx, warn=warn) if x['type'] == 'p')
+                    for x in parse_paragraph(p, ctx, warn=warn):
+                        if x['type'] == 'p':
+                            if x.get('pagefld'):
+                                x['page_parts'] = _page_parts(p)
+                            paras.append(x)
             instrs = _field_instrs(root)
             has_page = any(_is_page_field(x) for x in instrs)
             # "Sayfa 3 / 12" gibi yalnız sayfa numarası kalıbından ibaret paragraf: numarayı Editör
@@ -1827,10 +2055,23 @@ def read_hf(z, ctx, info, doc_rels, warn):
                 al = next((q['align'] for q in paras if q.get('pagefld')), 1)
                 total = any(x.strip().split()[:1] in (['NUMPAGES'], ['SECTIONPAGES']) for x in instrs)
                 has_page = 8 + {1: 32, 2: 64}.get(al, 0) + (2048 if total else 0)
+                # Numaranın biçimi Word'deki alan sonucundan alınır (yazı tipi, kalınlık, boyut, renk).
+                # Yalnız açıkça verilmiş özellikler taşınır, verilmeyenler Editör varsayılanında kalır.
+                if kind == 'footer' and not info.get('page_fmt'):
+                    fr = next((q['page_fmt'] for q in paras if q.get('pagefld') and q.get('page_fmt')), None) \
+                        or next((f for q in paras if q.get('pagefld') for t, f in q['runs']
+                                 if t.strip() and 'image' not in f), None)
+                    if fr:
+                        info['page_fmt'] = {k: fr[k] for k in ('font', 'bold', 'italic', 'size', 'color')
+                                            if fr.get(k) not in (None, '')}
             kept = []
             for q in paras:
                 rest = ''.join(t for t, f in q['runs'] if 'image' not in f)
                 if q.get('pagefld') and _page_pattern_only(rest):
+                    # Kalıbın metni ("Sayfa ", " / ", " of ") Editör'ün sayfa numarası özniteliklerine
+                    # taşınır (19.12.2026; önceden "Sayfa" sözcüğü kayboluyordu). İlki geçerli.
+                    if q.get('page_parts') and has_page:
+                        page_strs.setdefault(kind, q['page_parts'])
                     continue
                 if q.get('pagefld') and rest.strip():
                     warn.add(f'{"üstbilgideki" if kind == "header" else "altbilgideki"} sayfa numarasının '
@@ -1868,6 +2109,10 @@ def read_hf(z, ctx, info, doc_rels, warn):
     if hp and not any(x[1] for x in out.get('footer', [])):
         out['footer'] = [(x[0], hp, x[2]) for x in out.get('footer', [])] or [([], hp, '')]
         warn.add('sayfa numarası Word\'de üstbilgideydi; UDF\'de altbilgiye yazıldı')
+        if page_strs.get('header'):
+            info['page_str'] = page_strs['header']
+    elif page_strs.get('footer'):
+        info['page_str'] = page_strs['footer']
     # Editör'de tek sayfa arka planı vardır ve her sayfada görünür
     b_first, b_def = (bgs.get('first') if info['titlePg'] else None), bgs.get('default')
     bg = b_def or b_first
@@ -1958,7 +2203,8 @@ def read_document(docx, warn, fill_mode='bant', yan_gorsel=False):
     if body is not None and any('PAGEREF' in (it.text or '').upper() or (it.text or '').strip().upper().startswith('TOC')
                                 for it in body.iter(w('instrText'))):
         warn.add('içindekiler tablosundaki sayfa numaraları Word\'ün sayfalamasına aittir ve sabit metin olarak '
-                 'taşındı; UDF\'de sayfalar kayarsa numaralar tutmayabilir')
+                 'taşındı; UDF\'de sayfalar kayarsa numaralar tutmayabilir. Editör sekmedeki noktalı çizgiyi çizmez, '
+                 'başlıkla numara arası boş görünür')
     pw, ph = sorted((info['page_w'], info['page_h']))
     info['media'], ad = media_code(pw, ph)
     if info['media'] is None:
@@ -2171,6 +2417,8 @@ def build(blocks, info, hf, page_mode='otomatik'):
 
     # üstbilgi(ler): CDATA'nın başında (Editör antetindeki düzen)
     for paras, _, rng in hf.get('header', []):
+        if not paras:
+            continue                              # yalnız sayfa numarasından ibaret üstbilgi: numara altbilgide (19.12.2026)
         els.append(f'<header{rng}>' + emit_paras(paras, True) + '</header>')
 
     for b in blocks:
@@ -2204,7 +2452,26 @@ def build(blocks, info, hf, page_mode='otomatik'):
         elif not fx:
             continue                              # ne metin ne sayfa numarası: altbilgi yazma
         spec = has_page if has_page and has_page is not True else 2120      # altbilgisiz belge: eski davranış
-        els.append(f'<footer{rng}{FOOTER_PAGE.replace("BSP32_2120", f"BSP32_{spec}") if has_page else FOOTER_NOPAGE}>'
+        fp = FOOTER_PAGE.replace("BSP32_2120", f"BSP32_{spec}")
+        pf = info.get('page_fmt') or {}
+        if pf.get('font'):
+            fp = fp.replace('pageNumber-fontFace="Times New Roman"', f'pageNumber-fontFace="{_xattr(pf["font"])}"')
+        if pf.get('bold'):
+            fp = fp.replace('pageNumber-fontBold="false"', 'pageNumber-fontBold="true"')
+        if pf.get('italic'):
+            fp = fp.replace('pageNumber-fontItalic="false"', 'pageNumber-fontItalic="true"')
+        if pf.get('size'):
+            fp = fp.replace('pageNumber-fontSize="10"', f'pageNumber-fontSize="{int(round(pf["size"]))}"')
+        if pf.get('color'):
+            fp = fp.replace(' pageNumber-foreStr=', f' pageNumber-color="{_java_color(pf["color"])}" pageNumber-foreStr=')
+        ps = info.get('page_str') or {}
+        if ps.get('fore'):
+            fp = fp.replace('pageNumber-foreStr=""', f'pageNumber-foreStr="{_xattr(ps["fore"])}"')
+        if ps.get('sep') and spec & 2048:
+            fp = fp.replace('pageNumber-seperator="/"', f'pageNumber-seperator="{_xattr(ps["sep"])}"')
+        if ps.get('after'):
+            fp += f' pageNumber-afterStr="{_xattr(ps["after"])}"'
+        els.append(f'<footer{rng}{fp if has_page else FOOTER_NOPAGE}>'
                    + fx + '</footer>')
 
     bg, bm_ = info.get('bg'), [0, 0, 0, 0]         # sol, üst, sağ, alt pay (punto)

@@ -319,7 +319,8 @@ RENDER = ['gorsel_yan_metin', 'gorsel_onde', 'gorsel_ust_alt', 'dikey_birlesik_k
           'sekme_lider', 'yatay_sayfa', 'ilk_sayfa_farkli_ustbilgi', 'ustbilgi_tablolu_logo',
           'liste_alt_duzey_gorunumu', 'liste_bicim_ve_baslangic', 'altbilgi_sayfa_no_hizasi',
           'antet_tam_sayfa', 'antet_konumlu_logo', 'antet_vml_filigran', 'gorsel_pdf_wmf_adli',
-          'metin_kutusu', 'pandoc_belgesi']   # --onizle ile Editör motorunda çizilecekler
+          'metin_kutusu', 'pandoc_belgesi', 'altbilgi_sayfa_on_eki', 'ustbilgi_tire_kalibi',
+          'satir_araligi_tam', 'denklem_dogrusal']   # --onizle ile Editör motorunda çizilecekler
 
 
 def senaryo(name, note):
@@ -1581,7 +1582,7 @@ def _(d):
     return exp
 
 
-@senaryo('denklem_uyari', 'Word denklemi (m:oMath) taşınamaz: UYARI verilmeli, çevresindeki metin kalmalı')
+@senaryo('denklem_uyari', 'Word denklemi (m:oMath): yerinde düz metin + UYARI, çevresindeki metin kalmalı')
 def _(d):
     m = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
     make_docx(d, P(R('Faiz: ') + f'<m:oMath {m}><m:r><m:t>x=a+b</m:t></m:r></m:oMath>' + R(' olarak hesaplanır.')))
@@ -1590,9 +1591,137 @@ def _(d):
         e = []
         if not any('denklem' in x for x in u.warn):
             e.append(f'denklem için UYARI yok: {u.warn}')
-        if u.texts() != ['Faiz:  olarak hesaplanır.']:
+        if u.texts() != ['Faiz: x=a+b olarak hesaplanır.']:
             e.append(f'metin: {u.texts()}')
         return e
+    return exp
+
+
+def _mr(t):
+    return f'<m:r><m:t>{esc(t)}</m:t></m:r>'
+
+
+@senaryo('denklem_dogrusal', 'Denklem yapıları (kesir, üs, alt simge, kök, ayraç, toplam, ayrı satırlı denklem) doğrusal metne')
+def _(d):
+    m = 'xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"'
+    kesir = f'<m:f><m:num>{_mr("a+b")}</m:num><m:den>{_mr("2")}</m:den></m:f>'
+    us = f'<m:sSup><m:e>{_mr("x")}</m:e><m:sup>{_mr("2")}</m:sup></m:sSup>'
+    alt = f'<m:sSub><m:e>{_mr("y")}</m:e><m:sub>{_mr("i")}</m:sub></m:sSub>'
+    kok = f'<m:rad><m:radPr><m:degHide m:val="1"/></m:radPr><m:deg/><m:e>{_mr("x+1")}</m:e></m:rad>'
+    ayrac = (f'<m:d><m:dPr><m:begChr m:val="["/><m:endChr m:val="]"/></m:dPr>'
+             f'<m:e>{_mr("a")}</m:e><m:e>{_mr("b")}</m:e></m:d>')
+    toplam = (f'<m:nary><m:naryPr><m:chr m:val="∑"/></m:naryPr><m:sub>{_mr("i=1")}</m:sub>'
+              f'<m:sup>{_mr("n")}</m:sup><m:e>{alt}</m:e></m:nary>')
+    make_docx(d, P(R('Ortalama ') + f'<m:oMath {m}>{kesir}{_mr("+")}{us}</m:oMath>' + R(' olur.'))
+              + P(f'<m:oMathPara {m}><m:oMath>{kok}{_mr("=")}{ayrac}</m:oMath>'
+                  f'<m:oMath>{_mr("S=")}{toplam}</m:oMath></m:oMathPara>'))
+
+    def exp(u):
+        e = []
+        want = ['Ortalama (a+b)/2+x^2 olur.', '√(x+1)=[a|b]', 'S=∑_(i=1)^n y_i']
+        if u.texts() != want:
+            e.append(f'metin: {u.texts()} ≠ {want}')
+        if not any('düz metin' in x for x in u.warn):
+            e.append(f'denklem UYARISI yok: {u.warn}')
+        return e
+    return exp
+
+
+def _ls(u):
+    return [float(p.get('LineSpacing')) for p in u.body()]
+
+
+@senaryo('satir_araligi_tam', 'Satır aralığı "Tam"/"En az" (w:lineRule exact/atLeast): tek satıra düşmemeli')
+def _(d):
+    make_docx(d, P('Tam 18 punto: bir buçuk satıra yakın.', '<w:spacing w:line="360" w:lineRule="exact"/>')
+              + P('Tam 24 punto: iki satıra yakın.', '<w:spacing w:line="480" w:lineRule="exact"/>')
+              + P('En az 12 punto: tek satır.', '<w:spacing w:line="240" w:lineRule="atLeast"/>')
+              + P(R('Tam 18 punto, 20 punto yazı: tek satırdan küçük → 0.', '<w:sz w:val="40"/>'),
+                  '<w:spacing w:line="360" w:lineRule="exact"/>')
+              + P('En az 30 punto.', '<w:spacing w:line="600" w:lineRule="atLeast"/>'))
+
+    def exp(u):
+        # tek satır ≈ boyut x 1,15: 18/13,8-1 = 0,304; 24/13,8-1 = 0,739; 30/13,8-1 = 1,174
+        want = [0.304, 0.739, 0.0, 0.0, 1.174]
+        got = _ls(u)
+        return [] if len(got) == len(want) and all(abs(a - b) < 0.01 for a, b in zip(got, want)) \
+            else [f'LineSpacing {got} ≠ {want}']
+    return exp
+
+
+@senaryo('altbilgi_sayfa_on_eki', 'Altbilgide "Sayfa X / Y": "Sayfa " ön eki ve " / " ayracı Editör sayfa numarasına taşınmalı')
+def _(d):
+    make_docx(d, P('Gövde'), footer=P(R('Sayfa ') + _fld(' PAGE ') + R(' / ') + _fld(' NUMPAGES '),
+                                      '<w:jc w:val="center"/>'))
+
+    def exp(u):
+        f = u.els.find('footer')
+        e = []
+        if f is None:
+            return ['altbilgi yok']
+        got = (f.get('pageNumber-foreStr'), f.get('pageNumber-seperator'), f.get('pageNumber-afterStr'))
+        if got != ('Sayfa ', ' / ', None):
+            e.append(f'ön ek/ayraç/son ek {got} ≠ ("Sayfa ", " / ", None)')
+        if f.get('pageNumber-spec') != 'BSP32_2088':
+            e.append(f'pageNumber-spec {f.get("pageNumber-spec")} (beklenen BSP32_2088: ortalı + toplam)')
+        if any('Sayfa' in u.ptext(p) for p in f.iter('paragraph')):
+            e.append('kalıp artığı altbilgi metninde kaldı')
+        return e
+    return exp
+
+
+@senaryo('altbilgi_sayfa_kalibi_ingilizce', '"Page X of Y" (w:fldSimple) ve "- X -" kalıpları: ön ek, " of " ayracı ve son ek korunmalı')
+def _(d):
+    simple = lambda ins: f'<w:fldSimple w:instr="{ins}">{R("1")}</w:fldSimple>'
+    make_docx(d, P('Gövde'), footer=P(R('\tPage ') + simple(' PAGE ') + R(' of ') + simple(' NUMPAGES ')),
+              header=P(R('- ') + _fld(' PAGE ') + R(' -'), '<w:jc w:val="right"/>'))
+
+    def exp(u):
+        f = u.els.find('footer')
+        got = None if f is None else (f.get('pageNumber-foreStr'), f.get('pageNumber-seperator'),
+                                      f.get('pageNumber-afterStr'))
+        return [] if got == ('Page ', ' of ', None) else [f'altbilgi kalıbı {got} ≠ ("Page ", " of ", None)']
+    return exp
+
+
+@senaryo('altbilgi_numara_bicimi_alan_sonucundan', 'Numara biçimi alanın Word\'deki değerinden: alan run\'ları kalın, "/" ve paragraf işareti düz → fontBold true; gövdede paragraf işareti biçimi run\'a geçmemeli')
+def _(d):
+    bc = '<w:rFonts w:ascii="Bahnschrift" w:hAnsi="Bahnschrift"/><w:color w:val="5B9BD5"/>'
+    rb = f'<w:rPr><w:rFonts w:ascii="Bahnschrift" w:hAnsi="Bahnschrift"/><w:b/><w:color w:val="5B9BD5"/></w:rPr>'
+    fld = lambda ins: (f'<w:r>{rb}<w:fldChar w:fldCharType="begin"/></w:r><w:r>{rb}<w:instrText>{ins}</w:instrText></w:r>'
+                       f'<w:r>{rb}<w:fldChar w:fldCharType="separate"/></w:r><w:r>{rb}<w:t>6</w:t></w:r>'
+                       f'<w:r>{rb}<w:fldChar w:fldCharType="end"/></w:r>')
+    make_docx(d, P(R('Düz gövde', '<w:sz w:val="24"/>'), f'<w:rPr><w:b/><w:i/>{bc}</w:rPr>')
+              + P(R('Kalın gövde', '<w:b/>'), f'<w:rPr>{bc}</w:rPr>'),
+              footer=P(fld('PAGE  \\* Arabic  \\* MERGEFORMAT') + R('/', bc) + fld('NUMPAGES  \\* Arabic'),
+                       f'<w:jc w:val="right"/><w:rPr>{bc}</w:rPr>'))
+
+    def exp(u):
+        e = []
+        f = u.els.find('footer')
+        got = None if f is None else (f.get('pageNumber-fontBold'), f.get('pageNumber-fontFace'))
+        if got != ('true', 'Bahnschrift'):
+            e.append(f'numara biçimi {got} ≠ ("true", "Bahnschrift")')
+        ps = list(u.body())
+        c0 = [c for c in ps[0] if c.get('startOffset') is not None][0]
+        c1 = [c for c in ps[1] if c.get('startOffset') is not None][0]
+        if c0.get('bold') or c0.get('italic') or c0.get('family') == 'Bahnschrift':
+            e.append(f'paragraf işaretinin biçimi gövde run\'ına geçti: {c0.attrib}')
+        if c1.get('bold') != 'true':
+            e.append(f'run\'ın kendi kalınlığı kayboldu: {c1.attrib}')
+        return e
+    return exp
+
+
+@senaryo('ustbilgi_tire_kalibi', 'Yalnız üstbilgide "- X -": numara altbilgiye taşınırken tireler ön/son ek olmalı')
+def _(d):
+    make_docx(d, P('Gövde'), header=P(R('- ') + _fld(' PAGE ') + R(' -'), '<w:jc w:val="center"/>'))
+
+    def exp(u):
+        f = u.els.find('footer')
+        got = None if f is None else (f.get('pageNumber-foreStr'), f.get('pageNumber-afterStr'),
+                                      f.get('pageNumber-spec'))
+        return [] if got == ('- ', ' -', 'BSP32_40') else [f'altbilgi {got} ≠ ("- ", " -", "BSP32_40")']
     return exp
 
 

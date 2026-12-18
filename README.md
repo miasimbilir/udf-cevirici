@@ -107,13 +107,20 @@ python3 sag_tik_testi.py                             # Windows ve Mac sağ tık 
 | `uygulama.py` | pencere, çeviri akışı, rapor, öz sınama |
 | `docx_udf.py` | DOCX → UDF dönüştürücü (çekirdek) |
 | `udf_docx.py` | UDF → DOCX dönüştürücü (çekirdek) |
-| `ofis_docx.py` | .doc/.rtf/.odt/.pages → .docx: kurulu Word (Windows'ta COM, Mac'te AppleScript) ya da Pages ile |
+| `ofis_docx.py` | .doc/.rtf/.odt/.pages → .docx: kurulu Word (Windows'ta COM, Mac'te AppleScript) ya da Pages ile. Belgenin kopyası açılır; açmadan önce dış şablon ve ağ bağlantıları kopyadan temizlenir |
 | `udf_dogrula.py` | iki yönün doğrulaması: ofset zinciri, paket bütünlüğü, tablo tutarlılığı, kelime kapsaması |
 | `udf_onizle.py`, `udf_onizle/` | kurulu UYAP Editör'ün motoruyla, pencere açmadan sayfa çizimi |
 | `sag_tik.py` | Sağ tık menüsü: Windows'ta kullanıcı başına kayıt, Mac'te Finder hizmeti (`~/Library/Services`); yönetici izni yok. Windows'ta güvenli başlangıç: çalışma klasörü belgenin klasöründen ayrılır, DLL araması daraltılır |
 | `udf_senaryo_testi.py` | Word → UDF senaryo testleri (DOCX'leri kendisi üretir) |
-| `udf_docx_testi.py` | UDF → Word testleri: gidiş dönüş karşılaştırması ve elle kurulan Editör örnekleri; sonda `sag_tik_testi.py`'yi de çalıştırır |
+| `udf_docx_testi.py` | UDF → Word testleri: gidiş dönüş karşılaştırması ve elle kurulan Editör örnekleri |
+| `ofis_docx_testi.py` | dış bağlantı temizliğinin birim testleri (Word gerekmez) |
 | `sag_tik_testi.py` | sağ tık menüsünün birim testleri (sahte kayıt defteriyle ve geçici ev klasörüyle; Windows gerekmez) |
+
+## Teşekkür
+
+Altbilgideki "Sayfa X / Y" yazısının, "Tam" ve "En az" satır aralığının, denklemlerin taşınması ve
+dış şablon bağlantılarının temizlenmesi, PDEfe geliştiricisi Av. Çağrı Şahin'in geri bildirimiyle
+eklendi.
 
 ## Koşullar
 

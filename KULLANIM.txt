@@ -66,7 +66,8 @@ belgenin yanına yazılır. Aynı adlı bir UDF varsa yine önce sorar.
     dosyaların hangi programla açıldığını değiştirmez.
   - Kutuyu kaldırınca menü silinir. Programı bilgisayardan silecekseniz
     önce kutuyu kaldırın. Programı başka bir klasöre taşırsanız bir kez
-    açmanız yeter; menü yeni yerine göre düzelir.
+    açmanız yeter; menü yeni yerine göre düzelir. (Açmadan menüye
+    tıklarsanız Windows sizden bir program seçmenizi ister.)
   Windows:
   - Windows 11'de menü "Daha fazla seçenek göster" altındadır.
   - Tek dosya seçiliyken görünür. Birden çok belge için programı açıp

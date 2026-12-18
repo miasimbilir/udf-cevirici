@@ -842,6 +842,7 @@ class MacHizliEylem(unittest.TestCase):
         self.assertTrue(sag_tik.mac_menu_onar(APP, self.ev, var_mi=lambda p: True, yenile=self.yenile))
         self.assertEqual(sag_tik.mac_menu_durumu(APP, self.ev), "bu")
 
+    @unittest.skipIf(os.name == "nt", "macOS yolu (Windows'ta os.path ayracı farklı)")
     def test_paketlenmemis_ya_da_gecici_kopya_yol_yazmaz(self):
         from unittest import mock
         self.assertIsNone(sag_tik.mac_kendi_uygulamasi())                   # kaynaktan çalışıyor

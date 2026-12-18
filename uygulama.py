@@ -54,7 +54,7 @@ except Exception:
     TEMEL_PENCERE, SURUKLENEBILIR = tk.Tk, False
 
 UYGULAMA_ADI = "UDF Çevirici"
-SURUM = "1.3"
+SURUM = "1.3.1"
 YAZAR = "Av. Arb. Mevlana İbrahim Asım Bilir"
 YAZAR_EK = "av.ibrahimbilir@gmail.com"
 TELIF = "© 2026 Av. Arb. Mevlana İbrahim Asım Bilir"
@@ -202,7 +202,7 @@ def belge_cevir(kaynak, hedef_klasor=None, sayfa_no="otomatik", dolgu="bant", al
                 program = ofis_docx.docx_yap(kaynak, ara)
                 docx = ara
                 on_uyari = [f"belge önce {program} ile Word biçimine çevrildi; UDF ve doğrulama bu hâline göre "
-                            "yapıldı"]
+                            "yapıldı"] + list(getattr(ofis_docx, "son_temizlik", []))
             try:
                 s["ozet"] = cevir(docx, gecici, sayfa_no, dolgu)
             except GomuluParcaHatasi:
@@ -214,14 +214,18 @@ def belge_cevir(kaynak, hedef_klasor=None, sayfa_no="otomatik", dolgu="bant", al
                 _GECICI_KLASORLER.append(os.path.dirname(ara))
                 try:
                     program = ofis_docx.docx_yap(kaynak, ara, docx_izin=True)
-                except ofis_docx.OfisHatasi:
+                except ofis_docx.OfisHatasi as e:
+                    # Word yoksa eski açıklama; başka nedenle (bozuk belge, güvenlik reddi) gerçek neden
+                    # gösterilir (19.12.2026)
+                    if "kurulu değil" not in str(e) and "uygun program yok" not in str(e):
+                        raise
                     raise DonusumHatasi("bu Word dosyasının metni gömülü bir parçada duruyor (başka bir programın "
                                         "\"Word'e aktar\" çıktısı). Bu bilgisayarda Word bulunamadığı için okunamadı. "
                                         "Word'de açıp \"Farklı Kaydet → Word Belgesi (.docx)\" ile kaydedip yeniden "
                                         "deneyin.")
                 docx = ara
                 on_uyari = [f"belge önce {program} ile Word biçimine çevrildi; UDF ve doğrulama bu hâline göre "
-                            "yapıldı"]
+                            "yapıldı"] + list(getattr(ofis_docx, "son_temizlik", []))
                 s["ozet"] = cevir(docx, gecici, sayfa_no, dolgu)
             s["ozet"]["uyarilar"] = on_uyari + s["ozet"]["uyarilar"]
             tamam, satirlar = dogrula(docx, gecici)
@@ -263,7 +267,7 @@ def belge_cevir(kaynak, hedef_klasor=None, sayfa_no="otomatik", dolgu="bant", al
 # teknik metin Rapor'da kalır). Eşleşme alt dizgiyle yapılır; eşleşmeyen uyarı olduğu gibi gösterilir.
 SADE_UYARI = (
     ("dipnotlar belge sonuna", "Dipnotlar sayfa altında değil, belgenin sonunda yer alıyor (UDF'de sayfa altı dipnot yok)."),
-    ("içindekiler tablosundaki", "İçindekiler tablosundaki sayfa numaraları Word'deki hâliyle yazıldı; Editör'de sayfalar kayarsa numaralar tutmayabilir."),
+    ("içindekiler tablosundaki", "İçindekiler tablosundaki sayfa numaraları Word'deki hâliyle yazıldı; Editör'de sayfalar kayarsa numaralar tutmayabilir. Başlıkla numara arasındaki noktalar Editör'de çizilmez."),
     ("hücre dolgusu UDF", "Tablo hücrelerinin dolgu rengi UDF'de yok; renk, yazının arkasına bant olarak verildi."),
     ("hücre gölgelendirmesi", "Tablo hücrelerinin dolgu rengi taşınmadı."),
     ("dikey birleştir", "Dikey birleştirilmiş bazı tablo hücreleri taşınamadı; alttaki hücre boş kaldı."),
@@ -291,6 +295,14 @@ SADE_UYARI = (
                                       "Editör'de her sayfada görünür."),
     ("UDF'de sayfa arka planı olarak yazıldı", "Antet, UDF'de sayfa zemini olarak yazıldı (Editör'de her sayfada görünür)."),
     ("ile Word biçimine çevrildi", None),                   # aşağıda programın adıyla doldurulur
+    # ofis_docx dış bağlantı temizliği (19.12.2026): Word'e açtırmadan önce kopyadan kaldırılanlar
+    ("dış şablon bağlantısı kaldırıldı", "Belgedeki dış şablon bağlantısı güvenlik için kaldırıldı; içerik etkilenmez."),
+    ("dış resim/dosya bağlantısı kaldırıldı", "Belgede internete ya da ağdaki bir bilgisayara giden resim/dosya "
+                                              "bağlantısı güvenlik için kaldırıldı; belgede görünen içerik korunur."),
+    ("adres mektup veri kaynağı", "Belgedeki adres mektup (posta birleştirme) veri kaynağı bağlantısı kaldırıldı; "
+                                  "içerik etkilenmez."),
+    ("DDE bağlantısı kaldırıldı", "Belgedeki otomatik program bağlantısı (DDE) güvenlik için kaldırıldı; görünen "
+                                  "içerik korunur."),
     ("sayfadaki boyutuna göre küçültüldü", "Fotoğraflar sayfadaki boyutlarına göre küçültüldü; baskıda fark görülmez, dosya küçüldü."),
     ("MB üzerindeki dosyayı kabul etmeyebilir", "UDF dosyası 10 MB'ı aşıyor; UYAP kabul etmeyebilir. Fotoğrafların bir kısmını ayrı ek olarak yüklemeyi düşünün."),
     # --- UDF → Word ---
@@ -303,7 +315,7 @@ SADE_UYARI = (
     ("sayfa arka planı olarak yazıldı", "Antet (üstbilgideki arka plan görseli) her sayfanın arka planı olarak yazıldı."),
     ("gövdedeki sayfa numarası", "Metindeki sayfa sayısı Word'deki değeriyle sabit yazıldı. Editör'de sayfa sayısı değişirse elle düzeltin."),
     ("ön ekli numaralar", "\"Madde 1.\" gibi ön ekli numaralar Word'deki hâliyle yazıldı. Editör'de madde ekler ya da silerseniz numaraları elle düzeltin."),
-    ("Word denklemi", "Word denklemi taşınamadı. Denklemi metin ya da görsel olarak ekleyin."),
+    ("Word denklemi", "Word denklemi düz metin olarak yazıldı (kesir (a)/(b), üs x^2 gibi). Denklemleri kontrol edin."),
     ("üst/altbilgideki", "Üstbilgi ya da altbilgideki bazı kelimeler UDF'de yok. Editör'de kontrol edin."),
     ("gövde görselinden", "Word'deki bazı görseller UDF'de yok. Editör'de kontrol edin."),
     ("hiçbir öğenin göstermediği", "UDF'deki bazı metinler Word'e geçmedi. Editör'deki hâliyle karşılaştırın."),
